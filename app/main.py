@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
-from app.routers import auth, wallet
+from app.routers import auth, notifications, support, wallet
 from app.services.wallet import WalletError
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -89,7 +89,9 @@ def healthz():
 
 app.include_router(auth.router)
 app.include_router(wallet.router)
-# Later batches add: support, notifications, plane, trading, tournaments, proofs, referrals, staff.
+app.include_router(support.router)
+app.include_router(notifications.router)
+# Later batches add: plane, trading, tournaments, proofs, referrals, staff.
 
 # Static Mini App frontend (added in the frontend batches). Mounted last so API routes win.
 if FRONTEND_DIR.is_dir():
