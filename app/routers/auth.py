@@ -30,7 +30,7 @@ NOTICE = {
             "টুর্নামেন্টের নিয়ম ভাঙলে কোনো পুরস্কার দেওয়া হবে না।",
             "প্রতিটি ম্যাচ আমাদের টিম খুব ভালোভাবে পর্যবেক্ষণ করে। কেউ চিটিং করলে পুরস্কার পাবেন না।",
             "সততার সাথে খেললে নির্ধারিত পুরস্কার পুরোপুরি পাবেন।",
-            "GAME ARENA কোনোভাবেই Garena বা Free Fire-এর সাথে যুক্ত নয়। সব কয়েন ও পয়েন্ট ভার্চুয়াল এবং নগদ টাকায় রূপান্তরযোগ্য নয়।",
+            "GAME ARENA",
         ],
         "en": [
             "If you bring an outside player into a Free Fire tournament, your account will be permanently banned.",
@@ -89,13 +89,20 @@ def _create_user(fs, tg, start_param: str | None) -> dict:
 
     player_no = db.next_sequence("player_id")
     user_ref = fs.collection(db.USERS).document(str(tg.id))
+    contact = fs.collection(db.BOT_CONTACTS).document(str(tg.id)).get()
+    contact = contact.to_dict() if contact.exists else {}
+    referrer = _find_referrer(fs, start_param, tg.id)
+    if referrer is None:                      # link came through the bot: /start ref_CODE
+        pend = fs.collection(db.PENDING_REFERRALS).document(str(tg.id)).get()
+        if pend.exists:
+            referrer = _find_referrer(fs, "ref_" + str(pend.to_dict().get("code", "")), tg.id)
     data = {
         "uid": tg.id, "player_id": f"GA{100000 + player_no}", "username": tg.username,
         "first_name": tg.first_name, "last_name": tg.last_name, "photo_url": tg.photo_url,
         "language": "bn", "status": "active",
         "referral_code": _new_referral_code(fs),
-        "referred_by": _find_referrer(fs, start_param, tg.id),
-        "bot_started": False, "bot_blocked": False,
+        "referred_by": referrer,
+        "bot_started": bool(contact.get("started")), "bot_blocked": bool(contact.get("blocked")),
         "notif_prefs": {"announcements": True, "tournaments": True, "support": True,
                         "wallet": True, "security": True},
         "signup_bonus_granted": False, "notice_ack_version": None,
