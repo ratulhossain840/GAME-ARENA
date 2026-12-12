@@ -1,0 +1,62 @@
+# app/config.py
+"""Central configuration. All secrets come from environment variables only."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+
+
+def _int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+@dataclass(frozen=True)
+class Settings:
+    bot_token: str
+    bot_username: str
+    webapp_url: str
+    jwt_secret: str
+    firebase_credentials_json: str   # full service-account JSON as a string (Render env var)
+    firebase_credentials_file: str   # or a path to the JSON file (local development)
+    initdata_max_age_seconds: int
+    staff_session_minutes: int
+    upload_max_bytes: int
+    imgbb_api_key: str               # imgbb.com API key; screenshots/attachments are uploaded server-side
+    signup_bonus_coins: int          # virtual coins granted once to a new account (0 disables)
+    field_encryption_key: str
+
+    @staticmethod
+    def load() -> "Settings":
+        return Settings(
+            bot_token=os.environ.get("BOT_TOKEN", ""),
+            bot_username=os.environ.get("BOT_USERNAME", ""),
+            webapp_url=os.environ.get("WEBAPP_URL", "").rstrip("/"),
+            jwt_secret=os.environ.get("JWT_SECRET", ""),
+            firebase_credentials_json=os.environ.get("FIREBASE_CREDENTIALS_JSON", ""),
+            firebase_credentials_file=os.environ.get("FIREBASE_CREDENTIALS_FILE", ""),
+            initdata_max_age_seconds=_int("INITDATA_MAX_AGE_SECONDS", 3600),
+            staff_session_minutes=_int("STAFF_SESSION_MINUTES", 60),
+            upload_max_bytes=_int("UPLOAD_MAX_BYTES", 5 * 1024 * 1024),
+            imgbb_api_key=os.environ.get("IMGBB_API_KEY", ""),
+            signup_bonus_coins=_int("SIGNUP_BONUS_COINS", 1000),
+            field_encryption_key=os.environ.get("FIELD_ENCRYPTION_KEY", ""),
+        )
+
+    def validate_for_production(self) -> list[str]:
+        """Returns a list of problems; the app refuses to start if any exist."""
+        problems = []
+        if not self.bot_token:
+            problems.append("BOT_TOKEN is not set")
+        if len(self.jwt_secret) < 32:
+            problems.append("JWT_SECRET must be at least 32 characters")
+        if not (self.firebase_credentials_json or self.firebase_credentials_file):
+            problems.append("FIREBASE_CREDENTIALS_JSON or FIREBASE_CREDENTIALS_FILE is required")
+        if not self.webapp_url.startswith("https://"):
+            problems.append("WEBAPP_URL must be an https:// URL")
+        return problems
+
+
+settings = Settings.load()
