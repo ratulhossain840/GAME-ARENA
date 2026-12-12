@@ -1,0 +1,72 @@
+# app/db.py
+"""Firestore access. The Admin SDK bypasses security rules, so every authorization
+decision is made in our API layer, never in the client."""
+from __future__ import annotations
+
+import json
+from functools import lru_cache
+
+from app.config import settings
+
+# Collection names live in one place so a typo can never create a stray collection.
+USERS = "users"
+WALLETS = "wallets"                # doc id = str(telegram_id)
+LEDGER = "wallet_transactions"     # doc id = f"{uid}__{idempotency_key}" (see wallet.py)
+COUNTERS = "counters"
+GAMES = "games"
+GAME_SETTINGS = "game_settings"
+PLANE_ROUNDS = "plane_rounds"
+PLANE_BETS = "plane_bets"
+DEMO_TRADES = "demo_trades"
+TOURNAMENTS = "tournaments"
+GAME_ROOMS = "game_rooms"
+TOURNAMENT_PLAYERS = "tournament_players"
+MATCHES = "matches"
+FF_UID_LOCKS = "ff_uid_locks"       # doc id = f"{tournament_id}__{ff_uid}" (one Free Fire UID per tournament)
+PROOF_HASHES = "proof_hashes"       # doc id = sha256 of the screenshot (duplicate-image detection)
+MATCH_PROOFS = "match_proofs"
+REWARDS = "rewards"
+REFERRALS = "referrals"
+SUPPORT_TICKETS = "support_tickets"
+SUPPORT_MESSAGES = "support_messages"
+NOTIFICATIONS = "notifications"
+NOTIFICATION_LOGS = "notification_logs"
+STAFF_ACCOUNTS = "staff_accounts"
+STAFF_ROLES = "staff_roles"
+STAFF_SESSIONS = "staff_sessions"
+AUDIT_LOGS = "audit_logs"
+SYSTEM_SETTINGS = "system_settings"
+
+
+@lru_cache(maxsize=1)
+def get_db():
+    """Lazy import so unit tests of pure logic do not need firebase-admin installed."""
+    import firebase_admin
+    from firebase_admin import credentials, firestore
+
+    if not firebase_admin._apps:
+        if settings.firebase_credentials_json:
+            cred = credentials.Certificate(json.loads(settings.firebase_credentials_json))
+        elif settings.firebase_credentials_file:
+            cred = credentials.Certificate(settings.firebase_credentials_file)
+        else:
+            raise RuntimeError("Firebase credentials are not configured")
+        firebase_admin.initialize_app(cred)
+    return firestore.client()
+
+
+def next_sequence(name: str) -> int:
+    """Atomic counter, used for human-friendly IDs (player IDs, ticket numbers, match IDs)."""
+    from firebase_admin import firestore
+
+    db = get_db()
+    ref = db.collection(COUNTERS).document(name)
+
+    @firestore.transactional
+    def _bump(tx):
+        snap = ref.get(transaction=tx)
+        value = (snap.to_dict() or {}).get("value", 0) + 1
+        tx.set(ref, {"value": value})
+        return value
+
+    return _bump(db.transaction())
