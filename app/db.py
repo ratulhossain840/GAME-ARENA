@@ -22,6 +22,8 @@ TOURNAMENTS = "tournaments"
 GAME_ROOMS = "game_rooms"
 TOURNAMENT_PLAYERS = "tournament_players"
 MATCHES = "matches"
+BOT_CONTACTS = "bot_contacts"       # doc id = telegram id; written by the bot on /start and block events
+PENDING_REFERRALS = "pending_referrals"  # doc id = telegram id; referral code from /start ref_CODE
 FF_UID_LOCKS = "ff_uid_locks"       # doc id = f"{tournament_id}__{ff_uid}" (one Free Fire UID per tournament)
 PROOF_HASHES = "proof_hashes"       # doc id = sha256 of the screenshot (duplicate-image detection)
 MATCH_PROOFS = "match_proofs"
