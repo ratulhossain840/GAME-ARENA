@@ -13,7 +13,8 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
-from app.routers import auth, notifications, support, wallet
+from app.routers import auth, notifications, plane, support, trading, wallet
+from bot import bot as tg_bot
 from app.services.wallet import WalletError
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -32,7 +33,15 @@ async def lifespan(_: FastAPI):
             raise RuntimeError("Invalid production configuration: " + "; ".join(problems))
         from app import db
         db.get_db()  # fail fast if the Firebase credentials are wrong
+    have_db = bool(settings.firebase_credentials_json or settings.firebase_credentials_file)
+    if have_db:
+        await plane.engine.start()
+        if settings.bot_token and settings.webapp_url.startswith("https://"):
+            await tg_bot.start()
     yield
+    if have_db:
+        await plane.engine.stop()
+        await tg_bot.stop()
 
 
 app = FastAPI(
@@ -91,7 +100,10 @@ app.include_router(auth.router)
 app.include_router(wallet.router)
 app.include_router(support.router)
 app.include_router(notifications.router)
-# Later batches add: plane, trading, tournaments, proofs, referrals, staff.
+app.include_router(plane.router)
+app.include_router(trading.router)
+app.include_router(tg_bot.router)
+# Later batches add: tournaments, proofs, referrals, staff.
 
 # Static Mini App frontend (added in the frontend batches). Mounted last so API routes win.
 if FRONTEND_DIR.is_dir():
