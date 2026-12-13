@@ -15,7 +15,7 @@ from app.services.support import SupportError
 router = APIRouter(prefix="/api/v1/support", tags=["support"])
 
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
-_CODE = re.compile(r"^GA-T-\d{6}$")
+_CODE = re.compile(r"^GA-T-[0-9]{6}$")
 
 
 def clean_text(value: str, min_len: int, max_len: int, field: str) -> str:
