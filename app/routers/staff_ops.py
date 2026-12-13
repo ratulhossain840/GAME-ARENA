@@ -18,10 +18,10 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
 from app import db
+from app.core import money
 from app.deps import client_ip, invalidate_user
-from app.routers.referrals import REWARD_POINTS
 from app.routers.staff_auth import require
-from app.services import notifications, proofs, staff as svc, tournaments, wallet
+from app.services import appconfig, notifications, proofs, staff as svc, tournaments, wallet
 from app.services.proofs import ProofError
 from app.services.staff import StaffError
 from app.services.tournaments import TournamentError
@@ -29,7 +29,7 @@ from app.services.tournaments import TournamentError
 log = logging.getLogger("game_arena.staff_ops")
 router = APIRouter(prefix="/api/v1/staff", tags=["staff-ops"])
 
-MAX_ADJUST = 100_000
+MAX_ADJUST = 5_000_000          # cents: $50,000 per manual adjustment
 MAX_BROADCAST = 2000          # recipients per broadcast (Firestore free plan: 20,000 writes/day)
 
 
@@ -151,8 +151,8 @@ async def set_user_status(uid: int, body: UserStatusIn, request: Request, staff:
 
 class AdjustIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    bucket: str = Field(pattern="^(coins|bonus|reward_pts)$")
-    amount: int = Field(strict=True)
+    direction: str = Field(pattern="^(credit|debit)$")
+    amount_usd: str = Field(min_length=1, max_length=12, description="e.g. 12.50")
     reason: str = Field(min_length=3, max_length=200)
     request_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9\-]+$")
 
@@ -160,19 +160,23 @@ class AdjustIn(BaseModel):
 @router.post("/users/{uid}/adjust")
 async def adjust_wallet(uid: int, body: AdjustIn, request: Request, staff: dict = Depends(require("wallet.adjust"))):
     """Management only. `request_id` makes a double click safe: the same id can only apply once."""
-    if body.amount == 0 or abs(body.amount) > MAX_ADJUST:
+    try:
+        cents = money.parse_usd(body.amount_usd)
+    except money.MoneyError:
+        raise HTTPException(400, "invalid_amount") from None
+    if cents == 0 or cents > MAX_ADJUST:
         raise HTTPException(400, "invalid_amount")
+    signed = cents if body.direction == "credit" else -cents
     await _audit(staff, "wallet.adjust", "user", str(uid),
-                 {"bucket": body.bucket, "amount": body.amount, "reason": body.reason,
-                  "request_id": body.request_id}, request)
+                 {"cents": signed, "reason": body.reason, "request_id": body.request_id}, request)
     res = await run_in_threadpool(
-        lambda: wallet.apply_tx(uid, body.bucket, body.amount, "staff_adjust", key=f"staff_adjust_{body.request_id}",
+        lambda: wallet.apply_tx(uid, "balance", signed, "staff_adjust", key=f"staff_adjust_{body.request_id}",
                                 note=body.reason, staff_id=staff["id"]))
     if res.applied:
         await run_in_threadpool(
             notifications.notify, uid, "wallet", "ব্যালেন্স আপডেট", "Balance updated",
-            "আপনার ভার্চুয়াল ব্যালেন্স আপডেট করা হয়েছে। ওয়ালেটে বিস্তারিত দেখুন।",
-            "Your virtual balance was updated. See the Wallet for details.")
+            "আপনার ব্যালেন্স আপডেট করা হয়েছে। ওয়ালেটে বিস্তারিত দেখুন।",
+            "Your balance was updated. See the Wallet for details.")
     return {"applied": res.applied, "balance_after": res.balance_after}
 
 
@@ -189,10 +193,11 @@ class TournamentIn(BaseModel):
     title_bn: str = Field(min_length=3, max_length=80)
     title_en: str = Field(min_length=3, max_length=80)
     player_count: int = Field(strict=True)
-    entry_points: int = Field(ge=0, le=100000, default=0)
-    reward_points: int = Field(ge=0, le=10_000_000, default=0)
-    kill_points: int = Field(ge=0, le=100000, default=0)
-    booyah_points: int = Field(ge=0, le=100000, default=0)
+    # Amounts are typed in US dollars (e.g. "1.50") and stored as cents.
+    entry_usd: str = Field(default="0", max_length=12)
+    prize_usd: str = Field(default="0", max_length=12)
+    kill_usd: str = Field(default="0", max_length=12)
+    booyah_usd: str = Field(default="0", max_length=12)
     rules_bn: str = Field(max_length=3000, default="")
     rules_en: str = Field(max_length=3000, default="")
     starts_at: datetime
@@ -235,8 +240,14 @@ async def create_tournament(body: TournamentIn, request: Request, staff: dict = 
     if body.starts_at.tzinfo is None:
         raise HTTPException(400, "starts_at_needs_timezone")
     await _audit(staff, "tournament.create", "tournament", None,
-                 {"title": body.title_en, "players": body.player_count, "entry": body.entry_points}, request)
-    tid = await _call(tournaments.create_tournament, staff["id"], body.model_dump())
+                 {"title": body.title_en, "players": body.player_count, "entry_usd": body.entry_usd}, request)
+    data = body.model_dump()
+    try:
+        for name in ("entry", "prize", "kill", "booyah"):
+            data[f"{name}_cents"] = money.parse_usd(data.pop(f"{name}_usd"))
+    except money.MoneyError:
+        raise HTTPException(400, "invalid_amount") from None
+    tid = await _call(tournaments.create_tournament, staff["id"], data)
     return {"id": tid}
 
 
@@ -245,6 +256,29 @@ async def participants(tid: str, staff: dict = Depends(require("tournaments.mana
     """Who is playing in which room, with every detail needed to check the lobby."""
     return {"participants": await run_in_threadpool(tournaments.participants_for_staff, _tid(tid)),
             "rooms": await run_in_threadpool(tournaments.rooms_for_staff, tid)}
+
+
+class PricesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    entry_usd: str | None = Field(default=None, max_length=12)
+    prize_usd: str | None = Field(default=None, max_length=12)
+    kill_usd: str | None = Field(default=None, max_length=12)
+    booyah_usd: str | None = Field(default=None, max_length=12)
+
+
+@router.patch("/tournaments/{tid}/prices")
+async def change_prices(tid: str, body: PricesIn, request: Request, staff: dict = Depends(require("tournaments.manage"))):
+    """Change the entry fee and rewards of a tournament. Players who already joined keep what they paid."""
+    changes = {}
+    try:
+        for name in ("entry", "prize", "kill", "booyah"):
+            v = getattr(body, f"{name}_usd")
+            if v is not None:
+                changes[f"{name}_cents"] = money.parse_usd(v)
+    except money.MoneyError:
+        raise HTTPException(400, "invalid_amount") from None
+    await _audit(staff, "tournament.prices", "tournament", _tid(tid), changes, request)
+    return await _call(tournaments.update_prices, tid, changes)
 
 
 @router.post("/tournaments/{tid}/status")
@@ -380,7 +414,7 @@ async def list_referrals(status: str = Query("pending", pattern="^(pending|quali
             d = s.to_dict()
             ts = d.get("created_at")
             out.append({"referred_uid": s.id, "referrer_id": d["referrer_id"], "flags": d.get("flags", []),
-                        "display": d.get("display"), "reward_points": d.get("reward_points", 0),
+                        "display": d.get("display"), "reward_cents": d.get("reward_cents", 0),
                         "created_at": ts.isoformat() if hasattr(ts, "isoformat") else None})
         return out
     return {"items": await run_in_threadpool(_load)}
@@ -401,9 +435,11 @@ async def decide_referral(referred_uid: int, body: ReferralDecisionIn, request: 
         if d["status"] != "pending":
             raise HTTPException(409, "referral_not_pending")
         if body.decision == "approve":
-            wallet.apply_tx(d["referrer_id"], "reward_pts", REWARD_POINTS, "referral",
-                            key=f"referral_{referred_uid}", ref_type="referral", ref_id=str(referred_uid))
-            ref.update({"status": "qualified", "reward_points": REWARD_POINTS,
+            reward = appconfig.referral_reward_cents()
+            if reward > 0:
+                wallet.apply_tx(d["referrer_id"], "balance", reward, "referral",
+                                key=f"referral_{referred_uid}", ref_type="referral", ref_id=str(referred_uid))
+            ref.update({"status": "qualified", "reward_cents": reward,
                         "qualified_at": firestore.SERVER_TIMESTAMP, "reviewed_by": staff["id"]})
         else:
             ref.update({"status": "rejected", "reviewed_by": staff["id"], "reject_reason": body.reason})
@@ -451,3 +487,32 @@ async def update_account(staff_id: str, body: AccountUpdateIn, request: Request,
 async def audit_log(limit: int = Query(50, ge=1, le=200), before: datetime | None = None,
                     staff: dict = Depends(require("audit.read"))):
     return {"items": await run_in_threadpool(svc.list_audit, limit, before)}
+
+
+# ───────────── app settings (management only) ─────────────
+class AppSettingsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    signup_bonus_usd: str | None = Field(default=None, max_length=12)
+    referral_reward_usd: str | None = Field(default=None, max_length=12)
+
+
+@router.get("/app-settings")
+async def get_app_settings(staff: dict = Depends(require("settings.manage"))):
+    return await run_in_threadpool(appconfig.get)
+
+
+@router.post("/app-settings")
+async def set_app_settings(body: AppSettingsIn, request: Request, staff: dict = Depends(require("settings.manage"))):
+    changes = {}
+    try:
+        if body.signup_bonus_usd is not None:
+            changes["signup_bonus_cents"] = money.parse_usd(body.signup_bonus_usd)
+        if body.referral_reward_usd is not None:
+            changes["referral_reward_cents"] = money.parse_usd(body.referral_reward_usd)
+    except money.MoneyError:
+        raise HTTPException(400, "invalid_amount") from None
+    await _audit(staff, "settings.app", "system_settings", "app", changes, request)
+    try:
+        return await run_in_threadpool(appconfig.update, changes, staff["id"])
+    except ValueError:
+        raise HTTPException(400, "invalid_setting") from None
