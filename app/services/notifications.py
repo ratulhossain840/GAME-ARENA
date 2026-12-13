@@ -50,17 +50,18 @@ def format_telegram_text(lang: str, title: dict, body: dict) -> str:
 
 
 def notify(uid: int, category: str, title_bn: str, title_en: str, body_bn: str, body_en: str,
-           link: str | None = None, force_telegram: bool = False) -> str | None:
+           link: str | None = None, force_telegram: bool = False, user: dict | None = None) -> str | None:
     """Creates the in-app notification and queues Telegram delivery. Returns the notification id."""
     if category not in CATEGORIES:
         raise ValueError("bad_category")
     from firebase_admin import firestore
 
     fs = db.get_db()
-    user_snap = fs.collection(db.USERS).document(str(uid)).get()
-    if not user_snap.exists:
-        return None
-    user = user_snap.to_dict()
+    if user is None:                       # broadcasts pass the user in to save a read per recipient
+        user_snap = fs.collection(db.USERS).document(str(uid)).get()
+        if not user_snap.exists:
+            return None
+        user = user_snap.to_dict()
 
     ref = fs.collection(db.NOTIFICATIONS).document()
     ref.set({
