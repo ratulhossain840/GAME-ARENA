@@ -454,3 +454,26 @@ def reminder_sweep() -> int:
             f"{t['title_bn']} আর প্রায় {mins} মিনিট পরে শুরু হবে। অ্যাপ খুলে রুমের তথ্য দেখুন।",
             f"{t['title_en']} starts in about {mins} minutes. Open the app for the room details.")
     return sent
+
+
+def list_all_for_staff(limit: int = 50) -> list[dict]:
+    """Every status including cancelled, newest start first."""
+    from google.cloud.firestore import Query
+
+    q = (db.get_db().collection(db.TOURNAMENTS).order_by("starts_at", direction=Query.DESCENDING)
+         .limit(min(limit, 100)))
+    out = []
+    for s in q.stream():
+        d = s.to_dict()
+        out.append({**public_tournament(s.id, d), "cancel_reason": d.get("cancel_reason")})
+    return out
+
+
+def rooms_for_staff(tid: str) -> list[dict]:
+    q = db.get_db().collection(db.GAME_ROOMS).where("tournament_id", "==", tid).limit(100)
+    rooms = [{"room_code": d["room_code"], "room_no": d["room_no"], "match_code": d["match_code"],
+              "filled": d["filled"], "capacity": d["capacity"], "status": d["status"],
+              "credentials_set": bool(d.get("room_id_enc")), "reveal_at": _iso(d["reveal_at"])}
+             for d in (s.to_dict() for s in q.stream())]
+    rooms.sort(key=lambda r: r["room_no"])
+    return rooms
