@@ -13,11 +13,6 @@ USERS = "users"
 WALLETS = "wallets"                # doc id = str(telegram_id)
 LEDGER = "wallet_transactions"     # doc id = f"{uid}__{idempotency_key}" (see wallet.py)
 COUNTERS = "counters"
-GAMES = "games"
-GAME_SETTINGS = "game_settings"
-PLANE_ROUNDS = "plane_rounds"
-PLANE_BETS = "plane_bets"
-DEMO_TRADES = "demo_trades"
 TOURNAMENTS = "tournaments"
 GAME_ROOMS = "game_rooms"
 TOURNAMENT_PLAYERS = "tournament_players"
