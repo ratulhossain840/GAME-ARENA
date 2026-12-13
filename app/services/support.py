@@ -219,3 +219,86 @@ def notify_status(uid: int, code: str, subject: str, status: str) -> None:
         f"আপনার টিকেট {code} ({subject})-এর নতুন অবস্থা: {lbl['bn']}।",
         f"Your ticket {code} ({subject}) is now: {lbl['en']}.",
         link=f"/support/{code}")
+
+
+# ───────────── team dashboard (permission checks happen in the staff router) ─────────────
+def _staff_ticket(d: dict) -> dict:
+    return {"ticket_code": d["ticket_code"], "uid": d["uid"], "category": d["category"],
+            "subject": d["subject"], "status": d["status"], "priority": d.get("priority", "normal"),
+            "assigned_to": d.get("assigned_to"), "last_sender": d.get("last_sender"),
+            "created_at": _iso(d.get("created_at")), "updated_at": _iso(d.get("updated_at"))}
+
+
+def list_for_staff(status: str | None = None, priority: str | None = None,
+                   assigned_to: str | None = None, limit: int = 100) -> list[dict]:
+    """Newest activity first. Filtering by priority/assignee happens after the query so no extra
+    Firestore index is needed."""
+    from google.cloud.firestore import Query
+
+    q = db.get_db().collection(db.SUPPORT_TICKETS)
+    if status:
+        q = q.where("status", "==", status)
+    q = q.order_by("updated_at", direction=Query.DESCENDING).limit(min(limit, 200))
+    rows = [_staff_ticket(s.to_dict()) for s in q.stream()]
+    if priority:
+        rows = [r for r in rows if r["priority"] == priority]
+    if assigned_to == "none":
+        rows = [r for r in rows if not r["assigned_to"]]
+    elif assigned_to:
+        rows = [r for r in rows if r["assigned_to"] == assigned_to]
+    return rows
+
+
+def get_for_staff(code: str) -> dict:
+    """Full conversation INCLUDING private team notes, plus who the player is."""
+    from google.cloud.firestore import Query
+
+    fs = db.get_db()
+    snap = fs.collection(db.SUPPORT_TICKETS).document(code).get()
+    if not snap.exists:
+        raise SupportError("ticket_not_found", 404)
+    t = snap.to_dict()
+    msgs = []
+    q = (fs.collection(db.SUPPORT_MESSAGES).where("ticket_code", "==", code)
+         .order_by("created_at", direction=Query.ASCENDING).limit(MAX_MESSAGES_PER_TICKET))
+    for m in q.stream():
+        d = m.to_dict()
+        msgs.append({"id": m.id, "sender_type": d["sender_type"], "staff_id": d.get("sender_staff_id"),
+                     "body": d["body"], "internal": bool(d.get("is_internal_note")),
+                     "attachment_url": d.get("attachment_url"), "created_at": _iso(d.get("created_at"))})
+    u = fs.collection(db.USERS).document(str(t["uid"])).get()
+    ud = u.to_dict() if u.exists else {}
+    return {"ticket": _staff_ticket(t),
+            "player": {"uid": t["uid"], "player_id": ud.get("player_id"), "username": ud.get("username"),
+                       "first_name": ud.get("first_name"), "status": ud.get("status"),
+                       "bot_started": ud.get("bot_started"), "bot_blocked": ud.get("bot_blocked")},
+            "messages": msgs}
+
+
+def _update_ticket(code: str, changes: dict) -> None:
+    from firebase_admin import firestore
+
+    ref = db.get_db().collection(db.SUPPORT_TICKETS).document(code)
+    if not ref.get().exists:
+        raise SupportError("ticket_not_found", 404)
+    ref.update({**changes, "updated_at": firestore.SERVER_TIMESTAMP})
+
+
+def assign(code: str, staff_id: str | None) -> None:
+    if staff_id is not None:
+        s = db.get_db().collection(db.STAFF_ACCOUNTS).document(staff_id).get()
+        if not s.exists or not s.to_dict().get("is_active", True):
+            raise SupportError("staff_not_found", 404)
+    _update_ticket(code, {"assigned_to": staff_id})
+
+
+def set_priority(code: str, priority: str) -> None:
+    if priority not in PRIORITIES:
+        raise SupportError("invalid_priority")
+    _update_ticket(code, {"priority": priority})
+
+
+def set_category(code: str, category: str) -> None:
+    if category not in CATEGORIES:
+        raise SupportError("invalid_category")
+    _update_ticket(code, {"category": category})
