@@ -35,13 +35,14 @@ log = logging.getLogger("game_arena.staff")
 
 PERMISSIONS: dict[str, set[str]] = {
     "management": {"*"},
-    "operations": {"overview.read", "users.read", "users.manage", "tournaments.manage", "proofs.review",
+    "operations": {"overview.read", "users.read", "users.manage", "tournaments.manage", "proofs.review", "players.lookup",
                    "notify.send", "referrals.manage", "tickets.read", "tickets.reply", "tickets.manage"},
     "support": {"overview.read", "users.read", "tickets.read", "tickets.reply", "tickets.manage"},
-    "team": {"overview.read", "users.read", "tickets.read", "tickets.reply", "proofs.review"},
+    "team": {"overview.read", "users.read", "tickets.read", "tickets.reply", "proofs.review", "players.lookup"},
 }
 ROLES = tuple(PERMISSIONS)
-# Only "management" (the "*" permission) can: adjust wallets, manage staff accounts, read the audit log.
+# Only "management" (the "*" permission) can: adjust wallets, manage staff accounts, read the audit log,
+# and manage the GamesKinbo API settings ("api.manage").
 
 MAX_FAILED_LOGINS = 5
 LOCK_MINUTES = 15
