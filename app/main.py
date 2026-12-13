@@ -13,8 +13,8 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
-from app.routers import (auth, notifications, plane, proofs, referrals, staff_auth, staff_ops, staff_players,
-                         staff_support, support, tournaments, trading, wallet)
+from app.routers import (auth, notifications, proofs, referrals, staff_auth, staff_ops, staff_players,
+                         staff_support, support, tournaments, wallet)
 from bot import bot as tg_bot
 from app.services.wallet import WalletError
 
@@ -36,12 +36,10 @@ async def lifespan(_: FastAPI):
         db.get_db()  # fail fast if the Firebase credentials are wrong
     have_db = bool(settings.firebase_credentials_json or settings.firebase_credentials_file)
     if have_db:
-        await plane.engine.start()
         if settings.bot_token and settings.webapp_url.startswith("https://"):
             await tg_bot.start()
     yield
     if have_db:
-        await plane.engine.stop()
         await tg_bot.stop()
 
 
@@ -101,8 +99,6 @@ app.include_router(auth.router)
 app.include_router(wallet.router)
 app.include_router(support.router)
 app.include_router(notifications.router)
-app.include_router(plane.router)
-app.include_router(trading.router)
 app.include_router(tournaments.router)
 app.include_router(proofs.router)
 app.include_router(referrals.router)
