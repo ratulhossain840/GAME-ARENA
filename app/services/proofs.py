@@ -14,6 +14,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from app import db
+from app.core import money
 from app.services import images, notifications, wallet
 
 log = logging.getLogger("game_arena.proofs")
@@ -49,8 +50,8 @@ def plan_submit(*, result_type: str, kills, match: dict | None, tournament: dict
 
 
 def compute_reward(tournament: dict, kills: int, booyah: bool) -> int:
-    return kills * int(tournament.get("kill_points", 0)) + (
-        int(tournament.get("booyah_points", 0)) if booyah else 0)
+    return kills * int(tournament.get("kill_cents", 0)) + (
+        int(tournament.get("booyah_cents", 0)) if booyah else 0)
 
 
 def _iso(v):
@@ -61,7 +62,7 @@ def public_proof(pid: str, d: dict) -> dict:
     """What the player may see. Never includes hashes, delete links or staff identity."""
     return {"id": pid, "match_code": d["match_code"], "result_type": d["result_type"],
             "kills": d["kills"], "booyah": d["booyah"], "status": d["status"],
-            "reject_reason": d.get("reject_reason"), "reward_points": d.get("reward_points", 0),
+            "reject_reason": d.get("reject_reason"), "reward_cents": d.get("reward_cents", 0),
             "thumb_url": d.get("thumb_url"), "submitted_at": _iso(d.get("submitted_at"))}
 
 
@@ -107,7 +108,7 @@ def submit(uid: int, match_code: str, result_type: str, kills: int, raw_image: b
         "result_type": result_type, "kills": kills, "booyah": result_type == "booyah",
         "image_url": up["url"], "thumb_url": up["thumb_url"], "delete_url": up.get("delete_url"),
         "sha256": clean.sha256, "status": "pending", "reject_reason": None, "reviewed_by": None,
-        "reviewed_at": None, "reward_points": 0, "reward_status": None, "history": history,
+        "reviewed_at": None, "reward_cents": 0, "reward_status": None, "history": history,
         "submitted_at": firestore.SERVER_TIMESTAMP,
     }
 
@@ -187,7 +188,7 @@ def review(proof_id: str, staff_id: str, decision: str, reason: str | None = Non
             points = compute_reward(t, kills, booyah)
             hist.append({"at": now, "action": "approved", "by": staff_id,
                          "kills": kills, "booyah": booyah, "points": points})
-            upd = {"status": "approved", "kills": kills, "booyah": booyah, "reward_points": points,
+            upd = {"status": "approved", "kills": kills, "booyah": booyah, "reward_cents": points,
                    "reward_status": "pending_credit" if points > 0 else "none",
                    "reviewed_by": staff_id, "reviewed_at": now, "reject_reason": None, "history": hist}
         elif decision == "reject":
@@ -211,16 +212,16 @@ def review(proof_id: str, staff_id: str, decision: str, reason: str | None = Non
         credited_now = True
     if (decision == "approve" and (fresh or credited_now)) or (decision == "reject" and fresh):
         _notify_decision(p, decision)             # exactly once, even if staff click twice
-    return {"id": proof_id, "status": p["status"], "reward_points": p.get("reward_points", 0)}
+    return {"id": proof_id, "status": p["status"], "reward_cents": p.get("reward_cents", 0)}
 
 
 def _credit_reward(pref, proof_id: str, p: dict) -> None:
     try:
-        res = wallet.apply_tx(p["uid"], "reward_pts", p["reward_points"], "ff_reward",
+        res = wallet.apply_tx(p["uid"], "balance", p["reward_cents"], "ff_reward",
                               key=f"ff_reward_{p['match_code']}", ref_type="proof", ref_id=proof_id)
         db.get_db().collection(db.REWARDS).document(f"proof__{proof_id}__{p['uid']}").set({
             "user_id": p["uid"], "source": "proof", "source_id": proof_id,
-            "points": p["reward_points"], "tx_id": res.tx_id})
+            "cents": p["reward_cents"], "tx_id": res.tx_id})
         pref.update({"reward_status": "credited"})
     except Exception:                                          # noqa: BLE001
         log.exception("Reward credit failed for %s; staff can press approve again to retry", proof_id)
@@ -231,8 +232,8 @@ def _notify_decision(p: dict, decision: str) -> None:
     if decision == "approve":
         notifications.notify(
             p["uid"], "match", "রেজাল্ট অনুমোদিত", "Result approved",
-            f"ম্যাচ {p['match_code']}-এর রেজাল্ট অনুমোদিত হয়েছে। রিওয়ার্ড পয়েন্ট: {p['reward_points']}।",
-            f"Your result for match {p['match_code']} was approved. Reward points: {p['reward_points']}.")
+            f"ম্যাচ {p['match_code']}-এর রেজাল্ট অনুমোদিত হয়েছে। পুরস্কার: {money.format_usd(p['reward_cents'])}।",
+            f"Your result for match {p['match_code']} was approved. Reward: {money.format_usd(p['reward_cents'])}.")
     else:
         notifications.notify(
             p["uid"], "match", "রেজাল্ট গৃহীত হয়নি", "Result not accepted",
