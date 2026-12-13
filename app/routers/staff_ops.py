@@ -1,0 +1,453 @@
+# app/routers/staff_ops.py
+"""Private team dashboard: overview, users and wallets, tournaments and rooms, proof review,
+notifications, referrals, staff accounts and the audit log.
+
+Every route names the permission it needs. Sensitive actions write the audit log FIRST: if the log
+cannot be written the action is refused."""
+from __future__ import annotations
+
+import logging
+import re
+import threading
+import time
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, ConfigDict, Field
+
+from app import db
+from app.deps import client_ip, invalidate_user
+from app.routers.referrals import REWARD_POINTS
+from app.routers.staff_auth import require
+from app.services import notifications, proofs, staff as svc, tournaments, wallet
+from app.services.proofs import ProofError
+from app.services.staff import StaffError
+from app.services.tournaments import TournamentError
+
+log = logging.getLogger("game_arena.staff_ops")
+router = APIRouter(prefix="/api/v1/staff", tags=["staff-ops"])
+
+MAX_ADJUST = 100_000
+MAX_BROADCAST = 2000          # recipients per broadcast (Firestore free plan: 20,000 writes/day)
+
+
+def _ip(request: Request) -> str:
+    return client_ip(request)
+
+
+async def _audit(staff, action, target_type=None, target_id=None, detail=None, request: Request | None = None):
+    await run_in_threadpool(svc.audit, staff, action, target_type, target_id, detail or {},
+                            _ip(request) if request else None)
+
+
+async def _call(fn, *args):
+    try:
+        return await run_in_threadpool(fn, *args)
+    except (TournamentError, ProofError, StaffError) as e:
+        raise HTTPException(e.http, e.code) from None
+
+
+# ───────────── overview ─────────────
+_overview: tuple[float, dict] | None = None
+
+
+def _count(q) -> int:
+    return q.count().get()[0][0].value
+
+
+def _build_overview() -> dict:
+    fs = db.get_db()
+    return {
+        "users": _count(fs.collection(db.USERS)),
+        "open_tickets": _count(fs.collection(db.SUPPORT_TICKETS).where("status", "==", "open")),
+        "waiting_tickets": _count(fs.collection(db.SUPPORT_TICKETS).where("status", "==", "in_progress")),
+        "pending_proofs": _count(fs.collection(db.MATCH_PROOFS).where("status", "==", "pending")),
+        "upcoming_tournaments": _count(fs.collection(db.TOURNAMENTS).where("status", "==", "upcoming")),
+        "live_tournaments": _count(fs.collection(db.TOURNAMENTS).where("status", "==", "live")),
+        "pending_referrals": _count(fs.collection(db.REFERRALS).where("status", "==", "pending")),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@router.get("/overview")
+async def overview(staff: dict = Depends(require("overview.read"))):
+    global _overview
+    if _overview is None or _overview[0] < time.monotonic():        # 60 s cache: saves free-plan reads
+        _overview = (time.monotonic() + 60, await run_in_threadpool(_build_overview))
+    return _overview[1]
+
+
+# ───────────── users and wallets ─────────────
+def _user_row(uid: str, d: dict) -> dict:
+    ts = d.get("created_at")
+    return {"uid": d.get("uid", uid), "player_id": d.get("player_id"), "username": d.get("username"),
+            "first_name": d.get("first_name"), "status": d.get("status"), "ff_uid": d.get("ff_uid"),
+            "bot_started": d.get("bot_started"), "bot_blocked": d.get("bot_blocked"),
+            "notice_accepted": bool(d.get("notice_ack_version")),
+            "created_at": ts.isoformat() if hasattr(ts, "isoformat") else None}
+
+
+def _search_users(q: str) -> list[dict]:
+    fs = db.get_db()
+    q = q.strip().lstrip("@")
+    users = fs.collection(db.USERS)
+    if re.fullmatch(r"(?i)ga[0-9]{6,}", q):
+        docs = list(users.where("player_id", "==", q.upper()).limit(5).stream())
+    elif re.fullmatch(r"[0-9]{5,15}", q):
+        by_id = users.document(q).get()
+        docs = [by_id] if by_id.exists else list(users.where("ff_uid", "==", q).limit(5).stream())
+    else:
+        docs = list(users.where("username", "==", q).limit(5).stream())
+    return [_user_row(s.id, s.to_dict()) for s in docs]
+
+
+@router.get("/users")
+async def search_users(q: str = Query(min_length=3, max_length=40), staff: dict = Depends(require("users.read"))):
+    return {"items": await run_in_threadpool(_search_users, q)}
+
+
+@router.get("/users/{uid}")
+async def user_detail(uid: int, staff: dict = Depends(require("users.read"))):
+    def _load():
+        snap = db.get_db().collection(db.USERS).document(str(uid)).get()
+        if not snap.exists:
+            raise HTTPException(404, "user_not_found")
+        return {"user": _user_row(str(uid), snap.to_dict()), "balances": wallet.get_balances(uid),
+                "ledger": wallet.list_history(uid, 30),
+                "registrations": tournaments.my_registrations(uid)}
+    out = await run_in_threadpool(_load)
+    for row in out["ledger"]:
+        if hasattr(row.get("created_at"), "isoformat"):
+            row["created_at"] = row["created_at"].isoformat()
+    return out
+
+
+class UserStatusIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: str = Field(pattern="^(active|suspended|banned)$")
+    reason: str = Field(min_length=3, max_length=200)
+
+
+@router.post("/users/{uid}/status")
+async def set_user_status(uid: int, body: UserStatusIn, request: Request, staff: dict = Depends(require("users.manage"))):
+    await _audit(staff, "user.status", "user", str(uid), {"status": body.status, "reason": body.reason}, request)
+
+    def _apply():
+        ref = db.get_db().collection(db.USERS).document(str(uid))
+        if not ref.get().exists:
+            raise HTTPException(404, "user_not_found")
+        ref.update({"status": body.status})
+        invalidate_user(uid)
+        if body.status != "active":
+            notifications.notify(uid, "account", "অ্যাকাউন্টের অবস্থা বদলেছে", "Account status changed",
+                                 "আপনার অ্যাকাউন্টের অবস্থা বদলানো হয়েছে। বিস্তারিত জানতে সাপোর্টে যোগাযোগ করুন।",
+                                 "Your account status has changed. Contact Support for details.",
+                                 force_telegram=True)
+    await run_in_threadpool(_apply)
+    return {"ok": True, "status": body.status}
+
+
+class AdjustIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    bucket: str = Field(pattern="^(coins|bonus|reward_pts)$")
+    amount: int = Field(strict=True)
+    reason: str = Field(min_length=3, max_length=200)
+    request_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9\-]+$")
+
+
+@router.post("/users/{uid}/adjust")
+async def adjust_wallet(uid: int, body: AdjustIn, request: Request, staff: dict = Depends(require("wallet.adjust"))):
+    """Management only. `request_id` makes a double click safe: the same id can only apply once."""
+    if body.amount == 0 or abs(body.amount) > MAX_ADJUST:
+        raise HTTPException(400, "invalid_amount")
+    await _audit(staff, "wallet.adjust", "user", str(uid),
+                 {"bucket": body.bucket, "amount": body.amount, "reason": body.reason,
+                  "request_id": body.request_id}, request)
+    res = await run_in_threadpool(
+        lambda: wallet.apply_tx(uid, body.bucket, body.amount, "staff_adjust", key=f"staff_adjust_{body.request_id}",
+                                note=body.reason, staff_id=staff["id"]))
+    if res.applied:
+        await run_in_threadpool(
+            notifications.notify, uid, "wallet", "ব্যালেন্স আপডেট", "Balance updated",
+            "আপনার ভার্চুয়াল ব্যালেন্স আপডেট করা হয়েছে। ওয়ালেটে বিস্তারিত দেখুন।",
+            "Your virtual balance was updated. See the Wallet for details.")
+    return {"applied": res.applied, "balance_after": res.balance_after}
+
+
+@router.post("/users/{uid}/reset-ff-uid")
+async def reset_ff_uid(uid: int, request: Request, staff: dict = Depends(require("users.manage"))):
+    await _audit(staff, "user.reset_ff_uid", "user", str(uid), {}, request)
+    await _call(tournaments.reset_ff_uid, uid)
+    return {"ok": True}
+
+
+# ───────────── tournaments, rooms, participants ─────────────
+class TournamentIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title_bn: str = Field(min_length=3, max_length=80)
+    title_en: str = Field(min_length=3, max_length=80)
+    player_count: int = Field(strict=True)
+    entry_points: int = Field(ge=0, le=100000, default=0)
+    reward_points: int = Field(ge=0, le=10_000_000, default=0)
+    kill_points: int = Field(ge=0, le=100000, default=0)
+    booyah_points: int = Field(ge=0, le=100000, default=0)
+    rules_bn: str = Field(max_length=3000, default="")
+    rules_en: str = Field(max_length=3000, default="")
+    starts_at: datetime
+    max_rooms: int = Field(ge=1, le=100, default=25)
+
+
+class CredentialsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    room_id: str = Field(min_length=3, max_length=40)
+    room_password: str = Field(min_length=1, max_length=40)
+
+
+class StatusChangeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: str = Field(pattern="^(live|completed)$")
+
+
+class CancelIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=3, max_length=300)
+
+
+_TID = re.compile(r"^T[0-9]{5,8}$")
+_ROOM = re.compile(r"^T[0-9]{5,8}-R[0-9]{1,3}$")
+
+
+def _tid(v: str) -> str:
+    if not _TID.match(v):
+        raise HTTPException(404, "tournament_not_found")
+    return v
+
+
+@router.get("/tournaments")
+async def list_tournaments(staff: dict = Depends(require("tournaments.manage"))):
+    return {"items": await run_in_threadpool(tournaments.list_all_for_staff)}
+
+
+@router.post("/tournaments", status_code=201)
+async def create_tournament(body: TournamentIn, request: Request, staff: dict = Depends(require("tournaments.manage"))):
+    if body.starts_at.tzinfo is None:
+        raise HTTPException(400, "starts_at_needs_timezone")
+    await _audit(staff, "tournament.create", "tournament", None,
+                 {"title": body.title_en, "players": body.player_count, "entry": body.entry_points}, request)
+    tid = await _call(tournaments.create_tournament, staff["id"], body.model_dump())
+    return {"id": tid}
+
+
+@router.get("/tournaments/{tid}/participants")
+async def participants(tid: str, staff: dict = Depends(require("tournaments.manage"))):
+    """Who is playing in which room, with every detail needed to check the lobby."""
+    return {"participants": await run_in_threadpool(tournaments.participants_for_staff, _tid(tid)),
+            "rooms": await run_in_threadpool(tournaments.rooms_for_staff, tid)}
+
+
+@router.post("/tournaments/{tid}/status")
+async def change_status(tid: str, body: StatusChangeIn, request: Request, staff: dict = Depends(require("tournaments.manage"))):
+    await _audit(staff, "tournament.status", "tournament", _tid(tid), {"status": body.status}, request)
+    await _call(tournaments.set_status, tid, body.status)
+    return {"ok": True}
+
+
+@router.post("/tournaments/{tid}/cancel")
+async def cancel(tid: str, body: CancelIn, request: Request, staff: dict = Depends(require("tournaments.manage"))):
+    await _audit(staff, "tournament.cancel", "tournament", _tid(tid), {"reason": body.reason}, request)
+    return await _call(tournaments.cancel_tournament, tid, body.reason)
+
+
+@router.post("/rooms/{room_code}/credentials")
+async def room_credentials(room_code: str, body: CredentialsIn, request: Request,
+                           staff: dict = Depends(require("tournaments.manage"))):
+    if not _ROOM.match(room_code):
+        raise HTTPException(404, "room_not_found")
+    await _audit(staff, "room.credentials", "room", room_code, {}, request)      # the password is NOT logged
+    await _call(tournaments.set_room_credentials, room_code, body.room_id, body.room_password)
+    return {"ok": True}
+
+
+# ───────────── proofs ─────────────
+class ReviewIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: str = Field(pattern="^(approve|reject|reopen)$")
+    reason: str | None = Field(default=None, max_length=300)
+    verified_kills: int | None = Field(default=None, ge=0, le=proofs.MAX_KILLS, strict=True)
+    verified_booyah: bool | None = None
+
+
+@router.get("/proofs")
+async def list_proofs(status: str = Query("pending", pattern="^(pending|approved|rejected)$"),
+                      staff: dict = Depends(require("proofs.review"))):
+    return {"items": await _call(proofs.list_for_review, status)}
+
+
+@router.post("/proofs/{proof_id}/review")
+async def review_proof(proof_id: str, body: ReviewIn, request: Request, staff: dict = Depends(require("proofs.review"))):
+    if not re.fullmatch(r"M-T[0-9]{5,8}-[0-9]{1,3}__[0-9]{1,15}", proof_id):
+        raise HTTPException(404, "proof_not_found")
+    await _audit(staff, f"proof.{body.decision}", "proof", proof_id,
+                 {"reason": body.reason, "kills": body.verified_kills, "booyah": body.verified_booyah}, request)
+    return await _call(proofs.review, proof_id, staff["id"], body.decision, body.reason,
+                       body.verified_kills, body.verified_booyah)
+
+
+# ───────────── notifications ─────────────
+class NotifyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    audience: str = Field(pattern="^(user|all)$")
+    player_id: str | None = Field(default=None, pattern=r"^GA[0-9]{6,}$")
+    category: str = Field(default="announcement", pattern="^(announcement|bonus)$")
+    title_bn: str = Field(min_length=2, max_length=100)
+    title_en: str = Field(min_length=2, max_length=100)
+    body_bn: str = Field(min_length=2, max_length=1500)
+    body_en: str = Field(min_length=2, max_length=1500)
+
+
+_jobs: dict[str, dict] = {}
+
+
+def _broadcast(job_id: str, p: dict) -> None:
+    job = _jobs[job_id]
+    fs = db.get_db()
+    last = None
+    try:
+        while job["done"] < MAX_BROADCAST:
+            q = fs.collection(db.USERS).where("status", "==", "active").limit(200)
+            if last is not None:
+                q = q.start_after(last)
+            snaps = list(q.stream())
+            if not snaps:
+                break
+            for s in snaps:
+                if job["done"] >= MAX_BROADCAST:
+                    break
+                notifications.notify(int(s.id), p["category"], p["title_bn"], p["title_en"],
+                                     p["body_bn"], p["body_en"], user=s.to_dict())
+                job["done"] += 1
+            last = snaps[-1]
+        job["state"] = "finished"
+    except Exception:                                              # noqa: BLE001
+        log.exception("Broadcast %s failed", job_id)
+        job["state"] = "failed"
+
+
+@router.post("/notify")
+async def notify(body: NotifyIn, request: Request, staff: dict = Depends(require("notify.send"))):
+    p = body.model_dump()
+    await _audit(staff, "notify.send", "audience", body.audience,
+                 {"player_id": body.player_id, "category": body.category, "title": body.title_en}, request)
+    if body.audience == "user":
+        if not body.player_id:
+            raise HTTPException(400, "player_id_required")
+        rows = await run_in_threadpool(_search_users, body.player_id)
+        if not rows:
+            raise HTTPException(404, "user_not_found")
+        await run_in_threadpool(notifications.notify, rows[0]["uid"], p["category"], p["title_bn"],
+                                p["title_en"], p["body_bn"], p["body_en"])
+        return {"sent_to": 1}
+    job_id = uuid.uuid4().hex[:12]
+    _jobs[job_id] = {"state": "running", "done": 0, "limit": MAX_BROADCAST}
+    threading.Thread(target=_broadcast, args=(job_id, p), daemon=True).start()
+    return {"job_id": job_id, "limit": MAX_BROADCAST}
+
+
+@router.get("/notify/jobs/{job_id}")
+def notify_job(job_id: str, staff: dict = Depends(require("notify.send"))):
+    job = _jobs.get(job_id)
+    if job is None:
+        raise HTTPException(404, "job_not_found")
+    return job
+
+
+# ───────────── referrals ─────────────
+class ReferralDecisionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: str = Field(pattern="^(approve|reject)$")
+    reason: str = Field(min_length=3, max_length=200)
+
+
+@router.get("/referrals")
+async def list_referrals(status: str = Query("pending", pattern="^(pending|qualified|rejected)$"),
+                         staff: dict = Depends(require("referrals.manage"))):
+    def _load():
+        q = db.get_db().collection(db.REFERRALS).where("status", "==", status).limit(100)
+        out = []
+        for s in q.stream():
+            d = s.to_dict()
+            ts = d.get("created_at")
+            out.append({"referred_uid": s.id, "referrer_id": d["referrer_id"], "flags": d.get("flags", []),
+                        "display": d.get("display"), "reward_points": d.get("reward_points", 0),
+                        "created_at": ts.isoformat() if hasattr(ts, "isoformat") else None})
+        return out
+    return {"items": await run_in_threadpool(_load)}
+
+
+@router.post("/referrals/{referred_uid}/decision")
+async def decide_referral(referred_uid: int, body: ReferralDecisionIn, request: Request,
+                          staff: dict = Depends(require("referrals.manage"))):
+    await _audit(staff, f"referral.{body.decision}", "referral", str(referred_uid), {"reason": body.reason}, request)
+
+    def _apply():
+        from firebase_admin import firestore
+        ref = db.get_db().collection(db.REFERRALS).document(str(referred_uid))
+        snap = ref.get()
+        if not snap.exists:
+            raise HTTPException(404, "referral_not_found")
+        d = snap.to_dict()
+        if d["status"] != "pending":
+            raise HTTPException(409, "referral_not_pending")
+        if body.decision == "approve":
+            wallet.apply_tx(d["referrer_id"], "reward_pts", REWARD_POINTS, "referral",
+                            key=f"referral_{referred_uid}", ref_type="referral", ref_id=str(referred_uid))
+            ref.update({"status": "qualified", "reward_points": REWARD_POINTS,
+                        "qualified_at": firestore.SERVER_TIMESTAMP, "reviewed_by": staff["id"]})
+        else:
+            ref.update({"status": "rejected", "reviewed_by": staff["id"], "reject_reason": body.reason})
+    await run_in_threadpool(_apply)
+    return {"ok": True}
+
+
+# ───────────── staff accounts (management only) ─────────────
+class AccountIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(min_length=5, max_length=254)
+    display_name: str = Field(min_length=2, max_length=60)
+    role: str = Field(pattern="^(management|operations|support|team)$")
+    password: str = Field(min_length=svc.MIN_PASSWORD, max_length=200)
+
+
+class AccountUpdateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: str | None = Field(default=None, pattern="^(management|operations|support|team)$")
+    is_active: bool | None = None
+
+
+@router.get("/accounts")
+async def accounts(staff: dict = Depends(require("staff.manage"))):
+    return {"items": await run_in_threadpool(svc.list_accounts)}
+
+
+@router.post("/accounts", status_code=201)
+async def create_account(body: AccountIn, request: Request, staff: dict = Depends(require("staff.manage"))):
+    await _audit(staff, "staff.create", "staff", None, {"email": body.email, "role": body.role}, request)
+    new_id = await _call(svc.create_account, body.email, body.display_name, body.role, body.password)
+    return {"id": new_id}
+
+
+@router.patch("/accounts/{staff_id}")
+async def update_account(staff_id: str, body: AccountUpdateIn, request: Request, staff: dict = Depends(require("staff.manage"))):
+    if not re.fullmatch(r"[A-Za-z0-9]{10,40}", staff_id):
+        raise HTTPException(404, "staff_not_found")
+    await _audit(staff, "staff.update", "staff", staff_id, body.model_dump(exclude_none=True), request)
+    return await _call(svc.update_account, staff_id, staff["id"], body.role, body.is_active)
+
+
+# ───────────── audit log (management only) ─────────────
+@router.get("/audit")
+async def audit_log(limit: int = Query(50, ge=1, le=200), before: datetime | None = None,
+                    staff: dict = Depends(require("audit.read"))):
+    return {"items": await run_in_threadpool(svc.list_audit, limit, before)}
