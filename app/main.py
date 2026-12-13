@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
-from app.routers import auth, notifications, plane, support, trading, wallet
+from app.routers import auth, notifications, plane, proofs, referrals, support, tournaments, trading, wallet
 from bot import bot as tg_bot
 from app.services.wallet import WalletError
 
@@ -102,8 +102,11 @@ app.include_router(support.router)
 app.include_router(notifications.router)
 app.include_router(plane.router)
 app.include_router(trading.router)
+app.include_router(tournaments.router)
+app.include_router(proofs.router)
+app.include_router(referrals.router)
 app.include_router(tg_bot.router)
-# Later batches add: tournaments, proofs, referrals, staff.
+# Later batches add: staff dashboard API.
 
 # Static Mini App frontend (added in the frontend batches). Mounted last so API routes win.
 if FRONTEND_DIR.is_dir():
