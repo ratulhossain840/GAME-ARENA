@@ -25,7 +25,7 @@ from aiogram.types import (BotCommand, ChatMemberUpdated, InlineKeyboardButton, 
 
 from app import db
 from app.config import settings
-from app.services import notifications
+from app.services import notifications, tournaments
 
 log = logging.getLogger("game_arena.bot")
 
@@ -149,6 +149,7 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str = Heade
 async def _notification_worker() -> None:
     loop = asyncio.get_running_loop()
     b = get_bot()
+    tick = 0
 
     def send(tg_id: int, text: str) -> None:
         # Runs in a worker thread; the original exception type is re-raised for deliver_due().
@@ -157,6 +158,9 @@ async def _notification_worker() -> None:
     while True:
         try:
             counts = await asyncio.to_thread(notifications.deliver_due, send)
+            tick += 1
+            if tick % 3 == 0:                                    # about once a minute
+                await asyncio.to_thread(tournaments.reminder_sweep)
             if any(counts.values()):
                 log.info("Notification delivery: %s", counts)
         except asyncio.CancelledError:
