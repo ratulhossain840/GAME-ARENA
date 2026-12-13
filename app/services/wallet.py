@@ -1,12 +1,12 @@
 # app/services/wallet.py
-"""Virtual wallet. Every balance change goes through apply_tx(), which runs inside a single
+"""Wallet (one balance in USD cents). Every balance change goes through apply_tx(), which runs inside a single
 Firestore transaction that (1) reads the wallet and the ledger entry for the idempotency key,
 (2) rejects a replay or an overdraft, (3) writes the new balance and an append-only ledger row.
 
 Firestore retries a transaction when a document it read was modified concurrently, so two
-simultaneous debits can never both spend the same coins.
+simultaneous debits can never both spend the same money.
 
-Coins are non-cash and cannot be redeemed for money.
+Deposits and withdrawals are reviewed by staff (see services/payments.py).
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from app import db
 
-BUCKETS = ("coins", "bonus", "reward_pts")
+BUCKETS = ("balance",)      # ONE balance, in integer US-dollar cents (see app/core/money.py)
 _KEY_RE = re.compile(r"^[A-Za-z0-9:_\-\.]{8,100}$")
 
 
@@ -52,7 +52,7 @@ def plan_tx(current: int, amount: int, existing: dict | None) -> tuple[bool, int
 def create_wallet_tx(tx, uid: int) -> None:
     """Call inside the registration transaction so a user never exists without a wallet."""
     ref = db.get_db().collection(db.WALLETS).document(str(uid))
-    tx.set(ref, {"coins": 0, "bonus": 0, "reward_pts": 0})
+    tx.set(ref, {"balance": 0})
 
 
 def apply_tx(uid: int, bucket: str, amount: int, kind: str, key: str,
