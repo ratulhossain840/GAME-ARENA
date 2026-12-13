@@ -12,7 +12,7 @@ except ModuleNotFoundError:
 
     class _Router:
         def __init__(self, *a, **k): pass
-        get = post = put = delete = websocket = staticmethod(_passthrough)
+        get = post = put = patch = delete = websocket = staticmethod(_passthrough)
 
     class _HTTPException(Exception):
         def __init__(self, status_code, detail=None, headers=None):
