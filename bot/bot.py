@@ -34,10 +34,8 @@ _REF = re.compile(r"^ref_[A-Z2-9]{4,16}$")
 
 WELCOME = (
     "<b>GAME ARENA-তে স্বাগতম</b>\n\n"
-    "নিচের বোতাম চেপে অ্যাপ খুলুন। প্লেন গেম, ট্রেডিং চ্যালেঞ্জ ও ফ্রি ফায়ার টুর্নামেন্ট এখানেই।\n\n"
-    "সব কয়েন ও পয়েন্ট ভার্চুয়াল। এগুলো নগদ টাকায় রূপান্তর করা যায় না।\n\n"
-    "<i>Welcome to GAME ARENA. Tap the button below to open the app. "
-    "All coins and points are virtual and have no cash value.</i>"
+    "নিচের বোতাম চেপে অ্যাপ খুলুন। ফ্রি ফায়ার টুর্নামেন্টে অংশ নিন এখানেই।\n\n"
+    "<i>Welcome to GAME ARENA. Tap the button below to open the app and join Free Fire tournaments.</i>"
 )
 HELP = (
     "<b>সাহায্য / Help</b>\n\n"
