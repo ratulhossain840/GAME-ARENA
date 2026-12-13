@@ -26,6 +26,9 @@ class Settings:
     upload_max_bytes: int
     imgbb_api_key: str               # imgbb.com API key; screenshots/attachments are uploaded server-side
     signup_bonus_coins: int          # virtual coins granted once to a new account (0 disables)
+    gameskinbo_api_key: str          # team-dashboard UID checker; server-side only
+    gameskinbo_rpm: int              # requests per minute allowed by your GamesKinbo plan (free plan: 5)
+    gameskinbo_regions: str          # comma list; empty = the regions in the provider documentation
     field_encryption_key: str
 
     @staticmethod
@@ -42,6 +45,9 @@ class Settings:
             upload_max_bytes=_int("UPLOAD_MAX_BYTES", 5 * 1024 * 1024),
             imgbb_api_key=os.environ.get("IMGBB_API_KEY", ""),
             signup_bonus_coins=_int("SIGNUP_BONUS_COINS", 1000),
+            gameskinbo_api_key=os.environ.get("GAMESKINBO_API_KEY", ""),
+            gameskinbo_rpm=_int("GAMESKINBO_RPM", 5),
+            gameskinbo_regions=os.environ.get("GAMESKINBO_REGIONS", ""),
             field_encryption_key=os.environ.get("FIELD_ENCRYPTION_KEY", ""),
         )
 
