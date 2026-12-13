@@ -63,6 +63,12 @@ def public_user(u: dict) -> dict:
     }
 
 
+def mask_name(name: str | None) -> str:
+    """Shown to the inviter instead of the friend's full name."""
+    name = (name or "Player").strip() or "Player"
+    return name[0] + "•" * min(4, max(1, len(name) - 1))
+
+
 def _new_referral_code(fs) -> str:
     for _ in range(8):
         code = "".join(secrets.choice(_REF_ALPHABET) for _ in range(8))
@@ -116,6 +122,11 @@ def _create_user(fs, tg, start_param: str | None) -> dict:
             return snap.to_dict()
         tx.set(user_ref, data)
         wallet.create_wallet_tx(tx, tg.id)   # a user never exists without a wallet
+        if data["referred_by"]:
+            tx.set(fs.collection(db.REFERRALS).document(str(tg.id)), {
+                "referrer_id": data["referred_by"], "referred_id": tg.id, "status": "pending",
+                "flags": [], "reward_points": 0, "display": mask_name(tg.first_name),
+                "created_at": firestore.SERVER_TIMESTAMP})
         return data
 
     return _tx(fs.transaction())
