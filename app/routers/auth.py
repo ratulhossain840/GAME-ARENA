@@ -15,14 +15,15 @@ from app.config import settings
 from app.core.security import create_player_token
 from app.core.telegram_auth import InitDataError, validate_init_data
 from app.deps import current_user, invalidate_user, rate_limit_ip, rate_limit_user
-from app.services import wallet
+from app.core import money
+from app.services import appconfig, wallet
 
 log = logging.getLogger("game_arena.auth")
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 # Shown as a popup every time the Mini App opens. Bump the version when the text changes.
 NOTICE = {
-    "version": "2026-12-12",
+    "version": "2026-12-13",
     "title": {"bn": "সতর্ক বার্তা", "en": "Important Notice"},
     "points": {
         "bn": [
@@ -30,14 +31,14 @@ NOTICE = {
             "টুর্নামেন্টের নিয়ম ভাঙলে কোনো পুরস্কার দেওয়া হবে না।",
             "প্রতিটি ম্যাচ আমাদের টিম খুব ভালোভাবে পর্যবেক্ষণ করে। কেউ চিটিং করলে পুরস্কার পাবেন না।",
             "সততার সাথে খেললে নির্ধারিত পুরস্কার পুরোপুরি পাবেন।",
-            "GAME ARENA",
+            "GAME ARENA কোনোভাবেই Garena বা Free Fire-এর সাথে যুক্ত নয়।",
         ],
         "en": [
             "If you bring an outside player into a Free Fire tournament, your account will be permanently banned.",
             "Breaking the tournament rules means no reward will be given.",
             "Our team closely monitors every match. Anyone caught cheating will not receive a reward.",
             "Play honestly and you will receive the full announced reward.",
-            "GAME ARENA is not affiliated with Garena or Free Fire in any way. All coins and points are virtual and cannot be exchanged for cash.",
+            "GAME ARENA is not affiliated with Garena or Free Fire in any way.",
         ],
     },
     "button": {"bn": "আমি বুঝেছি ও রাজি", "en": "I understand and agree"},
@@ -125,7 +126,7 @@ def _create_user(fs, tg, start_param: str | None) -> dict:
         if data["referred_by"]:
             tx.set(fs.collection(db.REFERRALS).document(str(tg.id)), {
                 "referrer_id": data["referred_by"], "referred_id": tg.id, "status": "pending",
-                "flags": [], "reward_points": 0, "display": mask_name(tg.first_name),
+                "flags": [], "reward_cents": 0, "display": mask_name(tg.first_name),
                 "created_at": firestore.SERVER_TIMESTAMP})
         return data
 
@@ -134,10 +135,11 @@ def _create_user(fs, tg, start_param: str | None) -> dict:
 
 def _grant_signup_bonus(fs, user: dict) -> None:
     """Idempotent: the fixed key means a retry can never credit twice."""
-    if user.get("signup_bonus_granted") or settings.signup_bonus_coins <= 0:
+    amount = appconfig.signup_bonus_cents()
+    if user.get("signup_bonus_granted") or amount <= 0:
         return
-    wallet.apply_tx(user["uid"], "coins", settings.signup_bonus_coins, "signup_bonus",
-                    key="signup_bonus_v1", note="Welcome bonus (virtual coins)")
+    wallet.apply_tx(user["uid"], "balance", amount, "signup_bonus",
+                    key="signup_bonus_v1", note="Welcome bonus")
     fs.collection(db.USERS).document(str(user["uid"])).update({"signup_bonus_granted": True})
     user["signup_bonus_granted"] = True
 
