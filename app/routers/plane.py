@@ -16,7 +16,7 @@ from app.services.plane import MAX_STAKE, MIN_STAKE, PlaneError, engine
 
 router = APIRouter(prefix="/api/v1/plane", tags=["plane"])
 MAX_WS_CLIENTS = 300
-_ROUND = re.compile(r"^R\d{10,16}$")
+_ROUND = re.compile(r"^R[0-9]{10,16}$")
 
 
 class BetIn(BaseModel):
