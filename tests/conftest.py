@@ -27,4 +27,6 @@ except ModuleNotFoundError:
         setattr(fa, name, type(name, (), {}))
     conc = types.ModuleType("fastapi.concurrency")
     conc.run_in_threadpool = lambda fn, *a, **k: fn(*a, **k)
-    sys.modules.update({"fastapi": fa, "fastapi.concurrency": conc})
+    resp = types.ModuleType("fastapi.responses")
+    resp.Response = type("Response", (), {"__init__": lambda self, *a, **k: None})
+    sys.modules.update({"fastapi": fa, "fastapi.concurrency": conc, "fastapi.responses": resp})
