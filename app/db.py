@@ -38,6 +38,10 @@ STAFF_ROLES = "staff_roles"
 STAFF_SESSIONS = "staff_sessions"
 AUDIT_LOGS = "audit_logs"
 SYSTEM_SETTINGS = "system_settings"
+API_CACHE = "api_cache"                 # doc id = Free Fire UID; latest GamesKinbo result
+API_USAGE = "api_usage"                 # doc id = YYYY-MM-DD; daily counters
+UID_SEARCH_LOGS = "uid_search_logs"     # one row per staff lookup
+USER_NOTES = "user_notes"               # private moderation notes
 
 
 @lru_cache(maxsize=1)
