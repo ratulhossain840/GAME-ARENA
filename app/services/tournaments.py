@@ -3,7 +3,7 @@
 credential reveal, reminders, cancellation with refunds, and the participant list for staff.
 
 GAME ARENA is not affiliated with Garena. Matches are played inside Free Fire custom rooms;
-staff verify results by hand (see proofs.py). Entry costs and rewards are virtual points only.
+staff verify results by hand (see proofs.py). Entry fees and rewards are money (USD cents, see app/core/money.py).
 
 How rooms fill: every join takes the next global slot number from the tournament document inside
 ONE Firestore transaction, so slot 1..N goes to room 1, slot N+1..2N to room 2, and so on. A new
@@ -26,6 +26,7 @@ from datetime import datetime, timedelta, timezone
 
 from app import db
 from app.config import settings
+from app.core import money
 from app.services import notifications, wallet
 
 log = logging.getLogger("game_arena.tournaments")
@@ -135,9 +136,9 @@ def public_tournament(tid: str, d: dict, now: datetime | None = None) -> dict:
     return {
         "id": tid, "game_id": "freefire", "title_bn": d["title_bn"], "title_en": d["title_en"],
         "status": d["status"], "player_count": cap, "joined_count": joined,
-        "current_room": prog, "entry_points": d.get("entry_points", 0),
-        "reward_points": d.get("reward_points", 0), "kill_points": d.get("kill_points", 0),
-        "booyah_points": d.get("booyah_points", 0), "rules_bn": d.get("rules_bn", ""),
+        "current_room": prog, "entry_cents": d.get("entry_cents", 0),
+        "prize_cents": d.get("prize_cents", 0), "kill_cents": d.get("kill_cents", 0),
+        "booyah_cents": d.get("booyah_cents", 0), "rules_bn": d.get("rules_bn", ""),
         "rules_en": d.get("rules_en", ""), "starts_at": _iso(d["starts_at"]),
         "joinable": d["status"] == "upcoming" and now < d["starts_at"] and not prog["full"],
     }
@@ -199,7 +200,7 @@ def my_registrations(uid: int) -> list[dict]:
 
 
 # ───────────── joining ─────────────
-def _join_tx(fs, uid: int, tid: str, ff_uid: str, ff_name: str) -> dict:
+def _join_tx(fs, uid: int, tid: str, ff_uid: str, ff_name: str, entry: int) -> dict:
     from firebase_admin import firestore
 
     tref = fs.collection(db.TOURNAMENTS).document(tid)
@@ -213,6 +214,8 @@ def _join_tx(fs, uid: int, tid: str, ff_uid: str, ff_name: str) -> dict:
         if not t_snap.exists:
             raise TournamentError("tournament_not_found", 404)
         t = t_snap.to_dict()
+        if int(t.get("entry_cents", 0)) != entry:      # staff changed the price while this player was joining
+            raise TournamentError("price_changed", 409)
         p_snap = pref.get(transaction=tx)
         l_snap = lref.get(transaction=tx)
         u_snap = uref.get(transaction=tx)
@@ -238,7 +241,7 @@ def _join_tx(fs, uid: int, tid: str, ff_uid: str, ff_name: str) -> dict:
         tx.update(tref, {"joined_count": plan["global_slot"]})
         tx.set(pref, {"tournament_id": tid, "uid": uid, "room_code": room_code, "room_no": room_no,
                       "slot_no": slot, "match_code": match_code, "ff_uid": ff_uid, "ff_name": ff_name,
-                      "status": "registered", "joined_at": now})
+                      "status": "registered", "entry_paid": entry, "joined_at": now})
         if not l_snap.exists:
             tx.set(lref, {"uid": uid, "first_seen": now})
         tx.update(uref, {"ff_uid": ff_uid})
@@ -259,17 +262,17 @@ def join(uid: int, tid: str, ff_uid_raw: str, ff_name_raw: str) -> dict:
     t = snap.to_dict()
     if t["status"] != "upcoming" or datetime.now(timezone.utc) >= t["starts_at"]:
         raise TournamentError("registration_closed", 409)
-    entry = int(t.get("entry_points", 0))
+    entry = int(t.get("entry_cents", 0))
     suffix = secrets.token_hex(6)          # a fresh key per attempt: a refund must never block a retry
     if entry > 0:
-        wallet.apply_tx(uid, "coins", -entry, "ff_entry", key=f"ff_entry_{tid}_{suffix}",
+        wallet.apply_tx(uid, "balance", -entry, "ff_entry", key=f"ff_entry_{tid}_{suffix}",
                         ref_type="tournament", ref_id=tid)
     try:
-        result = _join_tx(fs, uid, tid, ff_uid, ff_name)
+        result = _join_tx(fs, uid, tid, ff_uid, ff_name, entry)
     except Exception:
         if entry > 0:
             try:
-                wallet.apply_tx(uid, "coins", entry, "ff_entry_refund", key=f"ff_entryfail_{tid}_{suffix}",
+                wallet.apply_tx(uid, "balance", entry, "ff_entry_refund", key=f"ff_entryfail_{tid}_{suffix}",
                                 ref_type="tournament", ref_id=tid, note="Join failed")
             except Exception:                                  # noqa: BLE001
                 log.critical("REFUND FAILED uid=%s tournament=%s amount=%s", uid, tid, entry, exc_info=True)
@@ -315,9 +318,9 @@ def create_tournament(staff_id: str, data: dict) -> str:
     tid = f"T{db.next_sequence('tournament'):05d}"
     db.get_db().collection(db.TOURNAMENTS).document(tid).set({
         "game_id": "freefire", "title_bn": data["title_bn"], "title_en": data["title_en"],
-        "player_count": data["player_count"], "entry_points": int(data.get("entry_points", 0)),
-        "reward_points": int(data.get("reward_points", 0)), "kill_points": int(data.get("kill_points", 0)),
-        "booyah_points": int(data.get("booyah_points", 0)), "rules_bn": data.get("rules_bn", ""),
+        "player_count": data["player_count"], "entry_cents": int(data.get("entry_cents", 0)),
+        "prize_cents": int(data.get("prize_cents", 0)), "kill_cents": int(data.get("kill_cents", 0)),
+        "booyah_cents": int(data.get("booyah_cents", 0)), "rules_bn": data.get("rules_bn", ""),
         "rules_en": data.get("rules_en", ""), "starts_at": data["starts_at"], "status": "upcoming",
         "joined_count": 0, "max_rooms": int(data.get("max_rooms", 25)), "reminder_sent": False,
         "created_by": staff_id, "created_at": firestore.SERVER_TIMESTAMP})
@@ -398,19 +401,20 @@ def cancel_tournament(tid: str, reason: str) -> dict:
         raise TournamentError("already_completed", 409)
     ref.update({"status": "cancelled", "cancel_reason": reason[:300]})
     _cache.clear()
-    entry, refunded, failed = int(t.get("entry_points", 0)), 0, 0
+    entry, refunded, failed = int(t.get("entry_cents", 0)), 0, 0
     for r in _participants_raw(tid):
         if r["status"] == "refunded":
             continue
         try:
-            if entry > 0:
-                wallet.apply_tx(r["uid"], "coins", entry, "ff_refund", key=f"ff_refund_{tid}",
+            paid = int(r.get("entry_paid", entry))
+            if paid > 0:
+                wallet.apply_tx(r["uid"], "balance", paid, "ff_refund", key=f"ff_refund_{tid}",
                                 ref_type="tournament", ref_id=tid, note="Tournament cancelled")
             fs.collection(db.TOURNAMENT_PLAYERS).document(f"{tid}__{r['uid']}").update({"status": "refunded"})
             notifications.notify(
                 r["uid"], "tournament", "টুর্নামেন্ট বাতিল হয়েছে", "Tournament cancelled",
-                f"{t['title_bn']} বাতিল করা হয়েছে। আপনার {entry} কয়েন ফেরত দেওয়া হয়েছে।",
-                f"{t['title_en']} was cancelled. Your {entry} coins have been refunded.", link=f"/tournaments/{tid}")
+                f"{t['title_bn']} বাতিল করা হয়েছে। আপনার {money.format_usd(paid)} ফেরত দেওয়া হয়েছে।",
+                f"{t['title_en']} was cancelled. Your {money.format_usd(paid)} has been refunded.", link=f"/tournaments/{tid}")
             refunded += 1
         except Exception:                                      # noqa: BLE001
             log.exception("Refund failed uid=%s tournament=%s", r["uid"], tid)
@@ -477,3 +481,31 @@ def rooms_for_staff(tid: str) -> list[dict]:
              for d in (s.to_dict() for s in q.stream())]
     rooms.sort(key=lambda r: r["room_no"])
     return rooms
+
+
+MONEY_FIELDS = ("entry_cents", "prize_cents", "kill_cents", "booyah_cents")
+
+
+def update_prices(tid: str, changes: dict) -> dict:
+    """Staff change entry fee / prize pool / per-kill and Booyah rewards. Allowed only before the match
+    starts being decided (upcoming or live). Players who already joined keep what they paid (entry_paid),
+    so a later cancel refunds each of them exactly."""
+    ref = db.get_db().collection(db.TOURNAMENTS).document(tid)
+    snap = ref.get()
+    if not snap.exists:
+        raise TournamentError("tournament_not_found", 404)
+    t = snap.to_dict()
+    if t["status"] not in ("upcoming", "live"):
+        raise TournamentError("tournament_not_editable", 409)
+    clean = {}
+    for k, v in changes.items():
+        if k not in MONEY_FIELDS or isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= money.MAX_CENTS:
+            raise TournamentError("invalid_amount")
+        clean[k] = v
+    if "entry_cents" in clean and t["status"] != "upcoming":
+        raise TournamentError("entry_fee_locked", 409)
+    if not clean:
+        raise TournamentError("nothing_to_change")
+    ref.update(clean)
+    _cache.clear()
+    return {k: clean[k] for k in clean}
