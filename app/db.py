@@ -37,6 +37,9 @@ API_CACHE = "api_cache"                 # doc id = Free Fire UID; latest GamesKi
 API_USAGE = "api_usage"                 # doc id = YYYY-MM-DD; daily counters
 UID_SEARCH_LOGS = "uid_search_logs"     # one row per staff lookup
 USER_NOTES = "user_notes"               # private moderation notes
+DEPOSITS = "deposits"                   # doc id = D000123; reviewed by management
+WITHDRAWALS = "withdrawals"             # doc id = W000123
+PAYMENT_TXN_LOCKS = "payment_txn_locks" # doc id = {method}__{txn id}; one transaction id can be used once
 
 
 @lru_cache(maxsize=1)
