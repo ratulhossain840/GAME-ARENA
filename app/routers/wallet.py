@@ -1,12 +1,14 @@
 # app/routers/wallet.py
-"""Read-only wallet API. Players can never change a balance directly; balances change only
-inside the game, tournament, referral and staff services, via services/wallet.apply_tx()."""
+"""Read-only wallet API. Players can never change a balance directly; it changes only through
+services/wallet.apply_tx() (tournaments, deposits, withdrawals, rewards, staff adjustments).
+The balance is in integer USD cents."""
 from __future__ import annotations
 
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.core import money
 from app.deps import rate_limit_user
 from app.services import wallet
 
@@ -19,7 +21,7 @@ def _iso(value):
 
 @router.get("")
 def get_wallet(user: dict = Depends(rate_limit_user("wallet", 60, 60))):
-    return {"balances": wallet.get_balances(user["uid"]), "non_cash": True}
+    return {"balances": wallet.get_balances(user["uid"]), "bdt_per_usd": money.BDT_PER_USD}
 
 
 @router.get("/history")
