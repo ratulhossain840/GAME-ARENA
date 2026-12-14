@@ -1,0 +1,14 @@
+# requirements.txt
+fastapi
+uvicorn[standard]
+firebase-admin
+aiogram>=3
+pydantic>=2
+pydantic-settings
+PyJWT
+python-multipart
+pillow
+pyotp
+cryptography
+httpx
+pytest
