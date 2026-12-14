@@ -59,8 +59,6 @@
     post: function (p, b) { return request("POST", p, b === undefined ? {} : b); },
     put: function (p, b) { return request("PUT", p, b); },
     login: function (initData) { return request("POST", "/api/v1/auth/telegram", { init_data: initData }, { noRetry: true }); },
-    // WebSocket URL on the same origin. The Plane feed is public and read-only: no token is sent over it.
-    wsUrl: function (path) { return (location.protocol === "https:" ? "wss://" : "ws://") + location.host + path; },
     getToken: function () { return token; }
   };
 })();
