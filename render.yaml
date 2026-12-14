@@ -37,5 +37,9 @@ services:
         sync: false
       - key: IMGBB_API_KEY
         sync: false
+      - key: BOOTSTRAP_ADMIN_EMAIL
+        sync: false
+      - key: BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
       - key: GAMESKINBO_API_KEY
         sync: false
