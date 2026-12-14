@@ -1,0 +1,41 @@
+# render.yaml
+# Optional Blueprint. You can also create the service by hand (see docs/DEPLOY_RENDER.md).
+services:
+  - type: web
+    name: game-arena
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: GA_ENV
+        value: production
+      - key: STAFF_SESSION_MINUTES
+        value: "60"
+      - key: INITDATA_MAX_AGE_SECONDS
+        value: "3600"
+      - key: UPLOAD_MAX_BYTES
+        value: "5242880"
+      - key: GAMESKINBO_RPM
+        value: "5"
+      # Secrets: type these in the Render dashboard, never in this file.
+      - key: BOT_TOKEN
+        sync: false
+      - key: BOT_USERNAME
+        sync: false
+      - key: WEBAPP_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: FIELD_ENCRYPTION_KEY
+        sync: false
+      - key: FIREBASE_CREDENTIALS_JSON
+        sync: false
+      - key: IMGBB_API_KEY
+        sync: false
+      - key: GAMESKINBO_API_KEY
+        sync: false
