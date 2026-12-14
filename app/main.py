@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
-from app.routers import (auth, notifications, proofs, referrals, staff_auth, staff_ops, staff_players,
+from app.routers import (auth, notifications, payments, proofs, referrals, staff_auth, staff_ops, staff_payments, staff_players,
                          staff_support, support, tournaments, wallet)
 from bot import bot as tg_bot
 from app.services.wallet import WalletError
@@ -106,6 +106,8 @@ app.include_router(staff_auth.router)
 app.include_router(staff_support.router)
 app.include_router(staff_ops.router)
 app.include_router(staff_players.router)
+app.include_router(staff_payments.router)
+app.include_router(payments.router)
 app.include_router(tg_bot.router)
 # Next: the Mini App and team dashboard front-end files in /frontend.
 
