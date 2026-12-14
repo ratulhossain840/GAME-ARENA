@@ -109,6 +109,6 @@ def test_weak_secret_refused():
 
 # ───────────── every module imports and every request model compiles ─────────────
 @pytest.mark.parametrize("name", ["staff_auth", "staff_support", "staff_ops", "auth", "tournaments",
-                                  "proofs", "referrals", "support", "notifications", "wallet", "trading", "plane"])
+                                  "proofs", "referrals", "support", "notifications", "wallet", "staff_players"])
 def test_router_modules_import(name):
     importlib.import_module(f"app.routers.{name}")
