@@ -59,6 +59,48 @@
     return svg;
   }
 
+  // Money is stored as integer US cents. 1 USD = 130 BDT, fixed (same rule as the server).
+  function usd(c) {
+    c = Number(c) || 0;
+    var neg = c < 0; c = Math.abs(c);
+    return (neg ? "-" : "") + "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function bdt(c) {
+    c = Number(c) || 0;
+    return "৳" + ((c * 13) / 10).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function dt(iso) {
+    if (!iso) { return ""; }
+    try {
+      return new Date(iso).toLocaleString(I18N.lang === "bn" ? "bn-BD" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
+    } catch (e) { return iso; }
+  }
+  function pick(o) { return I18N.lang === "bn" ? (o.bn || o.en) : (o.en || o.bn); }
+
+  // Form helpers shared by every screen.
+  function field(label, input, hint) {
+    var id = "f" + Math.random().toString(36).slice(2, 8);
+    input.id = id;
+    return h("div", { class: "field" }, [h("label", { for: id, text: label }), input, hint ? h("div", { class: "field__hint", text: hint }) : null]);
+  }
+  function copy(text) {
+    function done() { toast(I18N.lang === "bn" ? "কপি হয়েছে" : "Copied", "ok"); }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(done, fallback); return; }
+    } catch (e) { /* fall through */ }
+    fallback();
+    function fallback() {
+      var ta = h("textarea", { style: "position:fixed;opacity:0" }); ta.value = text;
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); done(); } catch (e) { /* ignore */ }
+      ta.remove();
+    }
+  }
+  function badge(status, label) { return h("span", { class: "badge badge--" + status, text: label || status }); }
+  // Turns Bangla digits into ASCII so "১৩০" works in number fields.
+  function asciiDigits(s) { return String(s || "").replace(/[০-৯]/g, function (d) { return "০১২৩৪৫৬৭৮৯".indexOf(d); }); }
+  function setBusy(btn, busy, label) { btn.disabled = busy; if (label) { btn.textContent = label; } }
+
   function toast(msg, kind) {
     var box = document.getElementById("toasts");
     var el = h("div", { class: "toast" + (kind ? " toast--" + kind : ""), text: msg });
@@ -141,18 +183,17 @@
   // ───────────── router ─────────────
   var NAV = [
     { id: "home", icon: "home", label: "nav.home" },
-    { id: "games", icon: "games", label: "nav.games" },
     { id: "tournaments", icon: "trophy", label: "nav.tournaments" },
     { id: "wallet", icon: "wallet", label: "nav.wallet" },
+    { id: "notifications", icon: "bell", label: "nav.notifications" },
     { id: "more", icon: "more", label: "nav.more" }
   ];
   var MORE = [
-    { id: "notifications", icon: "bell", label: "nav.notifications" },
     { id: "support", icon: "support", label: "nav.support" },
     { id: "referrals", icon: "users", label: "nav.referrals" },
     { id: "profile", icon: "user", label: "nav.profile" }
   ];
-  var TAB_OF = { plane: "games", trading: "games", notifications: "more", support: "more", referrals: "more", profile: "more" };
+  var TAB_OF = { support: "more", referrals: "more", profile: "more" };
 
   function route() {
     var raw = (location.hash || "#/home").replace(/^#\/?/, "");
@@ -179,7 +220,7 @@
       var b = h("button", { class: "nav__item", type: "button", "data-tab": n.id, onclick: function () {
         if (n.id === "more") { openMore(); } else { go(n.id); }
       } }, [icon(n.icon), h("span", { text: t(n.label) })]);
-      if (n.id === "more" && state.unread > 0) { b.appendChild(h("span", { class: "dot nav__badge", text: String(Math.min(state.unread, 99)) })); }
+      if (n.id === "notifications" && state.unread > 0) { b.appendChild(h("span", { class: "dot nav__badge", text: String(Math.min(state.unread, 99)) })); }
       return b;
     }));
     app.replaceChildren(top, main, nav);
@@ -191,7 +232,7 @@
         document.getElementById("overlay").replaceChildren();
         go(m.id);
       } }, [icon(m.icon), h("span", { text: t(m.label) }),
-        m.id === "notifications" && state.unread > 0 ? h("span", { class: "dot", text: String(state.unread) }) : null]);
+        null]);
     });
     var modal = h("div", { class: "modal", onclick: function (e) { if (e.target === modal) { modal.remove(); } } }, [
       h("div", { class: "modal__box", role: "dialog", "aria-modal": "true" }, [
@@ -232,41 +273,34 @@
 
   // ───────────── home ─────────────
   function homeView(root) {
-    var bal = state.balances || {};
-    var cards = ["coins", "bonus", "reward_pts"].map(function (k) {
-      return h("div", { class: "bal bal--" + k }, [
-        h("div", { class: "bal__v", text: I18N.num(bal[k] || 0) }),
-        h("div", { class: "bal__l", text: t("bal." + k) })
-      ]);
-    });
-    var balBox = h("div", { class: "balances" }, cards);
+    var bal = (state.balances && state.balances.balance) || 0;
+    var balV = h("div", { class: "wallet-card__usd", text: usd(bal) });
+    var balB = h("div", { class: "wallet-card__bdt", text: "≈ " + bdt(bal) });
     var unreadText = h("span", { id: "homeUnread", text: state.unread > 0 ? t("home.unread", { n: I18N.num(state.unread) }) : t("home.noUnread") });
-    function game(ic, tk, route) {
-      return h("button", { class: "game", type: "button", onclick: function () { go(route); } }, [
-        h("div", { class: "game__icon" }, [icon(ic)]),
-        h("div", {}, [h("div", { class: "game__t", text: t(tk) }), h("div", { class: "game__d", text: t(tk + ".d") })])
-      ]);
-    }
     root.replaceChildren(
       h("div", { class: "hello", text: t("home.hello", { name: state.user ? state.user.first_name || "Player" : "" }) }),
-      h("div", { class: "section" }, [h("div", { class: "section__title", text: t("home.balances") }), balBox]),
+      h("div", { class: "card wallet-card" }, [
+        h("div", { class: "bal__l", text: t("home.balance") }), balV, balB,
+        h("div", { class: "row" }, [
+          h("button", { class: "btn", type: "button", text: t("home.deposit"), onclick: function () { go("wallet/deposit"); } }),
+          h("button", { class: "btn btn--ghost", type: "button", text: t("home.withdraw"), onclick: function () { go("wallet/withdraw"); } })
+        ])
+      ]),
       h("div", { class: "section" }, [
         h("div", { class: "section__title", text: t("home.play") }),
-        game("plane", "home.game.plane", "plane"),
-        game("chart", "home.game.trading", "trading"),
-        game("trophy", "home.game.ff", "tournaments")
+        h("button", { class: "game", type: "button", onclick: function () { go("tournaments"); } }, [
+          h("div", { class: "game__icon" }, [icon("trophy")]),
+          h("div", {}, [h("div", { class: "game__t", text: t("home.game.ff") }), h("div", { class: "game__d", text: t("home.game.ff.d") })])
+        ])
       ]),
       h("div", { class: "section" }, [h("button", { class: "card notice-line", type: "button", style: "width:100%;color:inherit;text-align:left", onclick: function () { go("notifications"); } },
         [icon("bell"), unreadText])])
     );
-    // refresh balances quietly in case they changed since login
     API.get("/api/v1/wallet").then(function (w) {
       state.balances = w.balances;
-      ["coins", "bonus", "reward_pts"].forEach(function (k) {
-        var el = root.querySelector(".bal--" + k + " .bal__v");
-        if (el) { el.textContent = I18N.num(w.balances[k] || 0); }
-      });
-    }).catch(function () { /* the login values are still shown */ });
+      balV.textContent = usd(w.balances.balance || 0);
+      balB.textContent = "≈ " + bdt(w.balances.balance || 0);
+    }).catch(function () { /* the login value is still shown */ });
   }
 
   // ───────────── unread badge (polls rarely: Firestore free plan) ─────────────
@@ -282,7 +316,7 @@
         if (hu) { hu.textContent = n > 0 ? t("home.unread", { n: I18N.num(n) }) : t("home.noUnread"); }
         var nav = document.querySelector(".nav");
         if (nav) {
-          var more = nav.querySelector('[data-tab="more"]');
+          var more = nav.querySelector('[data-tab="notifications"]');
           var old = more && more.querySelector(".nav__badge");
           if (old) { old.remove(); }
           if (more && n > 0) { more.appendChild(h("span", { class: "dot nav__badge", text: String(Math.min(n, 99)) })); }
@@ -325,7 +359,7 @@
   }
 
   window.GA = {
-    h: h, icon: icon, toast: toast, errorText: errorText, haptic: haptic, go: go, state: state,
+    h: h, icon: icon, toast: toast, field: field, copy: copy, badge: badge, asciiDigits: asciiDigits, setBusy: setBusy, usd: usd, bdt: bdt, dt: dt, pick: pick, errorText: errorText, haptic: haptic, go: go, state: state,
     register: function (name, fn) { views[name] = fn; if (document.getElementById("view") && route().name === name) { render(); } }
   };
   views.home = homeView;
