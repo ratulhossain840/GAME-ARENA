@@ -38,6 +38,15 @@ async def lifespan(_: FastAPI):
     if have_db:
         if settings.bot_token and settings.webapp_url.startswith("https://"):
             await tg_bot.start()
+    boot_email, boot_pw = os.environ.get("BOOTSTRAP_ADMIN_EMAIL", ""), os.environ.get("BOOTSTRAP_ADMIN_PASSWORD", "")
+    if have_db and boot_email and boot_pw:
+        from starlette.concurrency import run_in_threadpool
+        from app.services import staff as staffsvc
+        try:
+            if await run_in_threadpool(staffsvc.bootstrap_first_account, boot_email, boot_pw):
+                logging.getLogger("game_arena").warning("First management account created. Delete BOOTSTRAP_ADMIN_* from the environment now.")
+        except Exception as e:                                   # noqa: BLE001
+            logging.getLogger("game_arena").error("Bootstrap account failed: %s", getattr(e, "code", type(e).__name__))
     yield
     if have_db:
         await tg_bot.stop()
