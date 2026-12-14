@@ -203,6 +203,16 @@ def create_account(email: str, name: str, role: str, password: str) -> str:
     return ref.id
 
 
+def bootstrap_first_account(email: str, password: str, name: str = "Owner") -> bool:
+    """For owners without a computer: creates the first management account at start-up, ONLY when
+    no staff account exists at all. Returns True when it created one. Remove the two environment
+    variables afterwards; they are ignored once any account exists."""
+    if next(iter(db.get_db().collection(db.STAFF_ACCOUNTS).limit(1).stream()), None) is not None:
+        return False
+    create_account(email, name, "management", password)
+    return True
+
+
 def list_accounts() -> list[dict]:
     out = []
     for s in db.get_db().collection(db.STAFF_ACCOUNTS).limit(200).stream():
