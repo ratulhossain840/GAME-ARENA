@@ -101,8 +101,14 @@ def reveal_time(starts_at: datetime) -> datetime:
 
 
 def _fernet():
+    import hashlib
     from cryptography.fernet import Fernet
-    return Fernet(settings.field_encryption_key.encode())
+    raw = settings.field_encryption_key.strip()
+    try:
+        return Fernet(raw.encode())                       # a real Fernet key works as is
+    except Exception:                                     # noqa: BLE001
+        # Any long passphrase is accepted too (handy when you only have a phone): derive a key from it.
+        return Fernet(base64.urlsafe_b64encode(hashlib.sha256(raw.encode()).digest()))
 
 
 def seal(text: str) -> str:
