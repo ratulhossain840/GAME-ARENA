@@ -92,6 +92,9 @@ def test_room_credentials_are_sealed_and_revealed_on_time(monkeypatch):
     sealed = T.seal("RoomPass-টেস্ট-77")
     assert sealed.startswith("enc:") and "RoomPass" not in sealed
     assert T.unseal(sealed) == "RoomPass-টেস্ট-77"
+    object.__setattr__(settings, "field_encryption_key", "any long passphrase typed on a phone 12345")
+    s2 = T.seal("RoomPass-77")
+    assert s2.startswith("enc:") and T.unseal(s2) == "RoomPass-77"
     object.__setattr__(settings, "field_encryption_key", "")
     assert T.unseal(T.seal("abc123")) == "abc123"
     assert T.reveal_time(NOW) == NOW - timedelta(minutes=10)
@@ -143,7 +146,7 @@ def test_rejected_proof_can_be_resubmitted():
 
 
 def test_reward_calculation():
-    t = {"kill_points": 10, "booyah_points": 50}
+    t = {"kill_cents": 10, "booyah_cents": 50}
     assert proofs.compute_reward(t, 7, True) == 120
     assert proofs.compute_reward(t, 7, False) == 70
     assert proofs.compute_reward(t, 0, False) == 0
