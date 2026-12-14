@@ -67,6 +67,8 @@ def _build_overview() -> dict:
         "upcoming_tournaments": _count(fs.collection(db.TOURNAMENTS).where("status", "==", "upcoming")),
         "live_tournaments": _count(fs.collection(db.TOURNAMENTS).where("status", "==", "live")),
         "pending_referrals": _count(fs.collection(db.REFERRALS).where("status", "==", "pending")),
+        "pending_deposits": _count(fs.collection(db.DEPOSITS).where("status", "==", "pending")),
+        "pending_withdrawals": _count(fs.collection(db.WITHDRAWALS).where("status", "==", "pending")),
         "generated_at": datetime.now(timezone.utc).isoformat(),
     }
 
