@@ -16,13 +16,16 @@
       "w.willGet": "ব্যালেন্সে যোগ হবে", "w.txn": "ট্রানজেকশন আইডি (TrxID / TxHash)",
       "w.sender": "যে নম্বর/ঠিকানা থেকে পাঠিয়েছেন (ঐচ্ছিক)", "w.shot": "স্ক্রিনশট (ঐচ্ছিক)",
       "w.submitDep": "ডিপোজিট জমা দিন",
-      "w.depNote": "আগে টাকা পাঠান, তারপর ট্রানজেকশন আইডি দিন। টিম যাচাই করে ব্যালেন্সে যোগ করবে। ভুল তথ্য দিলে বাতিল হবে।",
+      "w.depSteps": ["নিচে দেখানো নম্বর/ঠিকানায় টাকা পাঠান।", "টাকা পাঠানোর পর পাওয়া ট্রানজেকশন আইডি (TrxID/TxHash) লিখে \"ডিপোজিট জমা দিন\" চাপুন।", "আমাদের টিম আপনার পাঠানো টাকা ও আইডি মিলিয়ে দেখবে। মিললে ডলারে আপনার ব্যালেন্সে যোগ হবে এবং আপনি নোটিফিকেশন পাবেন।"],
+      "w.depNote": "ভুল বা মিথ্যা আইডি দিলে অনুরোধ বাতিল হবে।",
       "w.bepNote": "শুধু BEP20 (BNB Smart Chain) নেটওয়ার্কে পাঠান। অন্য নেটওয়ার্কে পাঠালে টাকা হারিয়ে যাবে। ১ USDT = $১ ধরা হয়।",
       "w.depOk": "ডিপোজিট জমা হয়েছে। টিম যাচাই করবে।",
       "w.amountUsd": "উইথড্রের পরিমাণ (USD)", "w.account": "যে নম্বর/ঠিকানায় নেবেন",
       "w.available": "আপনার ব্যালেন্স", "w.limits": "সর্বনিম্ন {min}, সর্বোচ্চ {max}",
       "w.submitWd": "উইথড্র অনুরোধ করুন",
-      "w.wdNote": "অনুরোধ করলে টাকা ব্যালেন্স থেকে আটকে থাকবে। টিম পাঠালে সম্পন্ন হবে, বাতিল হলে ফেরত পাবেন।",
+      "w.wdSteps": ["মাধ্যম, পরিমাণ ও আপনার নম্বর/ঠিকানা দিয়ে অনুরোধ পাঠান।", "অনুরোধ পাঠালে ওই টাকা আপনার ব্যালেন্স থেকে আলাদা করে রাখা হয়, অন্য কাজে খরচ হয় না।", "আমাদের টিম আপনার দেওয়া নম্বরে/ঠিকানায় টাকা পাঠিয়ে \"পাঠানো হয়েছে\" করবে। তখন আপনি নোটিফিকেশন পাবেন।", "কোনো কারণে পাঠানো না গেলে অনুরোধ বাতিল হবে, টাকা ব্যালেন্সে ফেরত আসবে এবং কারণ জানানো হবে।"],
+      "w.wdNote": "নম্বর/ঠিকানা ভালো করে মিলিয়ে নিন। ভুল জায়গায় পাঠানো টাকা ফেরত আনা সম্ভব নাও হতে পারে।",
+      "w.how": "কীভাবে কাজ করে",
       "w.wdOk": "অনুরোধ জমা হয়েছে। টিম পাঠালে জানানো হবে।",
       "w.none": "এখন কোনো মাধ্যম চালু নেই।",
       "w.paidRef": "পেআউট রেফারেন্স",
@@ -49,13 +52,16 @@
       "w.willGet": "Will be added", "w.txn": "Transaction ID (TrxID / TxHash)",
       "w.sender": "Number/address you sent from (optional)", "w.shot": "Screenshot (optional)",
       "w.submitDep": "Submit deposit",
-      "w.depNote": "Send the money first, then enter the transaction ID. The team checks it and adds it to your balance. Wrong details are rejected.",
+      "w.depSteps": ["Send the money to the number/address shown below.", "After sending, type the transaction ID (TrxID/TxHash) you received and press \"Submit deposit\".", "Our team matches your payment and the ID. If they match, the amount is added to your balance in dollars and you get a notification."],
+      "w.depNote": "Wrong or false IDs are rejected.",
       "w.bepNote": "Send on the BEP20 (BNB Smart Chain) network ONLY. Other networks lose your money. 1 USDT is counted as $1.",
       "w.depOk": "Deposit submitted. The team will check it.",
       "w.amountUsd": "Amount to withdraw (USD)", "w.account": "Number/address to receive on",
       "w.available": "Your balance", "w.limits": "Minimum {min}, maximum {max}",
       "w.submitWd": "Request withdrawal",
-      "w.wdNote": "The amount is held from your balance. It completes when the team sends it, or is returned if rejected.",
+      "w.wdSteps": ["Send a request with the method, amount and your number/address.", "The amount is set aside from your balance as soon as you send the request, so it cannot be spent elsewhere.", "Our team sends the money to your number/address and marks it as sent. You get a notification.", "If it cannot be sent, the request is cancelled, the amount returns to your balance and the reason is given."],
+      "w.wdNote": "Check the number/address carefully. Money sent to a wrong place may not be recoverable.",
+      "w.how": "How it works",
       "w.wdOk": "Request submitted. You will be told when it is sent.",
       "w.none": "No method is available right now.",
       "w.paidRef": "Payout reference",
@@ -198,6 +204,7 @@
       root.replaceChildren(back(), h("h1", { class: "hello", text: t("w.deposit") }), h("div", { class: "card" }, [
         GA.field(t("w.method"), sel), info, amountWrap,
         GA.field(t("w.txn"), txn), GA.field(t("w.sender"), sender), GA.field(t("w.shot"), file),
+        h("div", { class: "section__title", text: t("w.how") }), h("ol", { class: "steps" }, t("w.depSteps").map(function (x) { return h("li", { text: x }); })),
         h("div", { class: "warn-box", text: t("w.depNote") }), send]));
       draw();
     }).catch(function (e) { root.replaceChildren(back(), h("div", { class: "empty", text: GA.errorText(e) })); });
@@ -228,7 +235,9 @@
       root.replaceChildren(back(), h("h1", { class: "hello", text: t("w.withdraw") }), h("div", { class: "card" }, [
         h("div", { class: "kv" }, [t("w.available"), GA.usd(bal)]),
         GA.field(t("w.method"), sel), GA.field(t("w.amountUsd"), amount), hint,
-        GA.field(t("w.account"), account), h("div", { class: "warn-box", text: t("w.wdNote") }), send]));
+        GA.field(t("w.account"), account),
+        h("div", { class: "section__title", text: t("w.how") }), h("ol", { class: "steps" }, t("w.wdSteps").map(function (x) { return h("li", { text: x }); })),
+        h("div", { class: "warn-box", text: t("w.wdNote") }), send]));
       draw();
     }).catch(function (e) { root.replaceChildren(back(), h("div", { class: "empty", text: GA.errorText(e) })); });
   }
