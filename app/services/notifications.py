@@ -92,8 +92,10 @@ def list_for_user(uid: int, limit: int = 30, unread_only: bool = False) -> list[
     q = db.get_db().collection(db.NOTIFICATIONS).where("uid", "==", uid)
     if unread_only:
         q = q.where("is_read", "==", False)
+    docs = list(q.limit(500).stream())
+    docs.sort(key=lambda s: s.to_dict().get("created_at") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
     out = []
-    for doc in q.order_by("created_at", direction=Query.DESCENDING).limit(min(limit, 100)).stream():
+    for doc in docs[:min(limit, 100)]:
         d = doc.to_dict()
         d["id"] = doc.id
         ts = d.get("created_at")
@@ -138,9 +140,14 @@ def deliver_due(send, limit: int = 25) -> dict:
     fs = db.get_db()
     now = datetime.now(timezone.utc)
     counts = {"sent": 0, "failed": 0, "blocked": 0, "retry": 0}
-    q = (fs.collection(db.NOTIFICATION_LOGS).where("status", "==", "queued")
-         .where("next_attempt_at", "<=", now).limit(limit))
-    for log_doc in q.stream():
+    # One equality filter only (a range filter on another field would need a composite index).
+    due = []
+    for log_doc in fs.collection(db.NOTIFICATION_LOGS).where("status", "==", "queued").limit(300).stream():
+        na = (log_doc.to_dict() or {}).get("next_attempt_at")
+        if na is None or na <= now:
+            due.append(log_doc)
+    due.sort(key=lambda d: d.to_dict().get("next_attempt_at") or now)
+    for log_doc in due[:limit]:
         lg = log_doc.to_dict()
         notif = fs.collection(db.NOTIFICATIONS).document(lg["notification_id"]).get()
         user = fs.collection(db.USERS).document(str(lg["uid"])).get()
