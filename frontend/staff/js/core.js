@@ -5,6 +5,9 @@
   "use strict";
 
   var S = window.S = { views: {}, perms: [], staff: null };
+  function tr(x) { return (window.SBN && typeof x === "string" && Object.prototype.hasOwnProperty.call(window.SBN, x)) ? window.SBN[x] : x; }
+  S.tr = tr;
+  var ROLE_BN = { management: "সুপার অ্যাডমিন (মালিক)", admin: "অ্যাডমিন (টুর্নামেন্ট ও রুম)", operations: "অপারেশন", support: "সাপোর্ট", team: "টিম" };
   var token = null;
   try { token = sessionStorage.getItem("ga_staff_token"); } catch (e) { token = null; }
 
@@ -15,13 +18,14 @@
       var v = attrs[k];
       if (v === null || v === undefined || v === false) { return; }
       if (k === "class") { el.className = v; }
-      else if (k === "text") { el.textContent = v; }
+      else if (k === "text") { el.textContent = tr(v); }
+      else if (k === "placeholder") { el.setAttribute(k, tr(v)); }
       else if (k.slice(0, 2) === "on" && typeof v === "function") { el.addEventListener(k.slice(2), v); }
       else { el.setAttribute(k, v === true ? "" : v); }
     });
     [].concat(children || []).forEach(function (c) {
       if (c === null || c === undefined || c === false) { return; }
-      el.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+      el.appendChild(typeof c === "string" ? document.createTextNode(tr(c)) : c);
     });
     return el;
   }
@@ -59,7 +63,10 @@
     return new Promise(function (resolve) {
       var inputs = {};
       var fields = (opts.fields || []).map(function (f) {
-        var inp = f.type === "textarea" ? h("textarea", { placeholder: f.placeholder || "" }) : h("input", { type: f.type || "text", placeholder: f.placeholder || "" });
+        var inp;
+        if (f.type === "select") { inp = h("select"); (f.options || []).forEach(function (o) { inp.appendChild(h("option", { value: o[0], text: o[1] })); }); }
+        else if (f.type === "textarea") { inp = h("textarea", { placeholder: f.placeholder || "" }); }
+        else { inp = h("input", { type: f.type || "text", placeholder: f.placeholder || "" }); }
         if (f.value !== undefined) { inp.value = f.value; }
         inputs[f.name] = inp; return field(f.label, inp, f.hint);
       });
@@ -102,7 +109,8 @@
   S.get = function (p) { return api("GET", p); };
   S.post = function (p, b) { return api("POST", p, b === undefined ? {} : b); };
   S.patch = function (p, b) { return api("PATCH", p, b); };
-  S.view = function (name, label, perm, fn) { S.views[name] = { label: label, perm: perm, fn: fn }; };
+  S.view = function (name, label, perm, fn, desc) { S.views[name] = { label: label, perm: perm, fn: fn, desc: desc || "" }; };
+  S.role = function (r) { return ROLE_BN[r] || r; };
   S.tabs = function (names, current, onPick) {
     return h("div", { class: "tabs", role: "tablist" }, names.map(function (n) {
       return h("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(n[0] === current), text: n[1], onclick: function () { onPick(n[0]); } });
@@ -140,41 +148,70 @@
         await start();
       } catch (e) {
         go.disabled = false;
-        if (e.code === "totp_required") { codeWrap.style.display = "block"; code.focus(); msg.textContent = "Enter the 6-digit code from your authenticator app."; }
-        else { msg.textContent = e.code === "invalid_credentials" ? "Wrong email, password or code." : e.code === "account_locked" ? "Too many failures. Try again in 15 minutes." : err(e); }
+        if (e.code === "totp_required") { codeWrap.style.display = "block"; code.focus(); msg.textContent = tr("Enter the 6-digit code from your authenticator app."); }
+        else { msg.textContent = tr(e.code === "invalid_credentials" ? "Wrong email, password or code." : e.code === "account_locked" ? "Too many failures. Try again in 15 minutes." : err(e)); }
       }
     }
     go.addEventListener("click", submit);
     [email, pass, code].forEach(function (i) { i.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { submit(); } }); });
     fill(document.getElementById("root"), h("div", { class: "login" }, [
-      h("h2", { text: "GAME ARENA Team" }), field("Email", email), field("Password", pass), codeWrap, go, msg]));
+      h("div", { style: "text-align:center" }, [h("img", { src: "/img/logo.webp", width: "96", height: "96", alt: "", style: "border-radius:50%" })]), h("h2", { text: "GAME ARENA টিম প্যানেল", style: "text-align:center" }), field("Email", email), field("Password", pass), codeWrap, go, msg]));
   }
 
   // ───────────── shell and router ─────────────
+  // [group, short Bangla help shown on the Home cards and at the top of each page]
+  var META = {
+    overview: ["", "আজকের কাজের সারসংক্ষেপ। নিচের কার্ডে চাপ দিয়ে সরাসরি কাজে যান।"],
+    payments: ["টাকা", "প্লেয়ারদের ডিপোজিট অ্যাপ্রুভ/বাতিল করুন এবং উইথড্রের টাকা পাঠিয়ে \"পেইড\" করুন। এখানে প্রতিটি কাজ ভালো করে মিলিয়ে করুন।"],
+    tournaments: ["টুর্নামেন্ট", "নতুন টুর্নামেন্ট বানান, রুম আইডি ও পাসওয়ার্ড দিন, ম্যাচ শুরু/শেষ করুন।"],
+    proofs: ["টুর্নামেন্ট", "প্লেয়াররা ম্যাচ শেষে যে স্ক্রিনশট দিয়েছে তা দেখে কিল ও বুইয়া ঠিক থাকলে অ্যাপ্রুভ করুন। অ্যাপ্রুভ করলে পুরস্কার ব্যালেন্সে যোগ হয়।"],
+    players: ["প্লেয়ার", "যেকোনো Free Fire UID দিয়ে প্লেয়ারের নাম, লেভেল ইত্যাদি দেখুন।"],
+    users: ["প্লেয়ার", "প্লেয়ারকে খুঁজুন, ব্যালেন্স ও লেনদেন দেখুন, ব্যান বা সমন্বয় করুন।"],
+    support: ["প্লেয়ার", "প্লেয়ারদের পাঠানো সমস্যার টিকিটে উত্তর দিন।"],
+    notify: ["প্লেয়ার", "সব প্লেয়ার বা একজনকে নোটিফিকেশন পাঠান (টেলিগ্রামেও যায়)।"],
+    referrals: ["প্লেয়ার", "রেফারেল যাচাই করে পুরস্কার অনুমোদন বা বাতিল করুন।"],
+    settings: ["সেটআপ", "আপনার bKash/Nagad নম্বর ও USDT ঠিকানা, লিমিট এবং সব টুর্নামেন্টের জন্য ডিফল্ট নিয়ম এখানে ঠিক করুন।"],
+    accounts: ["সেটআপ", "নতুন অ্যাডমিন বা টিম সদস্য যোগ করুন, দায়িত্ব ঠিক করুন, প্রয়োজনে বন্ধ করুন।"],
+    audit: ["সেটআপ", "কে কখন কী করেছে তার লগ।"],
+    security: ["সেটআপ", "নিজের পাসওয়ার্ড বদলান এবং ২-ধাপ নিরাপত্তা (2FA) চালু করুন।"]
+  };
   var ORDER = ["overview", "payments", "tournaments", "proofs", "players", "users", "support", "notify", "referrals", "settings", "accounts", "audit", "security"];
   function route() { return (location.hash || "#/overview").replace(/^#\/?/, "").split("/")[0] || "overview"; }
+  function allowed() { return ORDER.filter(function (n) { var v = S.views[n]; return v && (!v.perm || can(v.perm)); }); }
+  S.meta = META; S.allowed = allowed;
+  function closeMenu() { document.body.classList.remove("menu-open"); }
   function menu() {
-    var cur = route();
-    return ORDER.filter(function (n) { var v = S.views[n]; return v && (!v.perm || can(v.perm)); }).map(function (n) {
-      return h("a", { href: "#/" + n, "aria-current": n === cur ? "page" : null, text: S.views[n].label });
+    var cur = route(), items = [], group = null;
+    allowed().forEach(function (n) {
+      var g = META[n] && META[n][0];
+      if (g && g !== group) { items.push(h("div", { class: "side__group", text: g })); group = g; }
+      items.push(h("a", { href: "#/" + n, "aria-current": n === cur ? "page" : null, onclick: closeMenu, text: S.views[n].label }));
     });
+    return items;
   }
   function render() {
     var main = document.getElementById("main"), side = document.getElementById("side");
     if (!main) { return; }
+    closeMenu();
     var name = route(), v = S.views[name];
-    var links = menu(); fill(side, [h("h1", { text: "GAME ARENA" })].concat(links, [h("div", { class: "who", text: S.staff.display_name + " · " + S.staff.role }),
-      h("button", { class: "btn btn--ghost btn--sm", type: "button", style: "margin:8px", text: "Sign out", onclick: async function () { try { await S.post("/auth/logout"); } catch (e) { /* ignore */ } signOut(false); } })]));
+    document.getElementById("pageTitle").textContent = v ? tr(v.label) : "";
+    fill(side, [h("div", { class: "side__brand" }, [h("img", { src: "/img/logo-192.png", alt: "", width: "34", height: "34" }), h("b", { text: "GAME ARENA" })])].concat(menu(), [
+      h("div", { class: "who" }, [h("div", { text: S.staff.display_name }), h("div", { class: "hint", text: S.role(S.staff.role) })]),
+      h("button", { class: "btn btn--ghost btn--sm", type: "button", style: "margin:8px 12px", text: "Sign out", onclick: async function () { try { await S.post("/auth/logout"); } catch (e) { /* ignore */ } signOut(false); } })]));
     if (!v || (v.perm && !can(v.perm))) { fill(main, h("div", { class: "card", text: "Not available for your role." })); return; }
-    fill(main, h("div", { class: "hint", text: "Loading…" }));
-    var holder = h("div"); fill(main, holder);
+    var holder = h("div");
+    fill(main, [name === "overview" ? null : h("div", { class: "intro" }, [h("b", { text: v.label }), h("span", { text: (META[name] || [])[1] || "" })]), holder]);
+    window.scrollTo(0, 0);
     try { v.fn(holder, location.hash.replace(/^#\/?/, "").split("/").slice(1)); } catch (e) { fill(holder, h("div", { class: "card", text: "Screen error: " + e.message })); }
   }
   async function start() {
     var me;
     try { me = await S.get("/auth/me"); } catch (e) { signOut(false); return; }
     S.staff = me.staff; S.perms = me.permissions || [];
-    fill(document.getElementById("root"), h("div", { class: "layout" }, [h("nav", { class: "side", id: "side", "aria-label": "Menu" }), h("main", { class: "main", id: "main" })]));
+    fill(document.getElementById("root"), h("div", { class: "layout" }, [
+      h("header", { class: "topbar" }, [h("button", { class: "menu-btn", type: "button", "aria-label": "Menu", text: "☰ মেনু", onclick: function () { document.body.classList.toggle("menu-open"); } }), h("div", { class: "topbar__title", id: "pageTitle" })]),
+      h("div", { class: "scrim", onclick: closeMenu }),
+      h("nav", { class: "side", id: "side", "aria-label": "Menu" }), h("main", { class: "main", id: "main" })]));
     if (!location.hash) { location.hash = "#/overview"; }
     render();
   }
