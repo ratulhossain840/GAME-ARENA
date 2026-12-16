@@ -233,12 +233,12 @@ def _tid(v: str) -> str:
 
 
 @router.get("/tournaments")
-async def list_tournaments(staff: dict = Depends(require("tournaments.manage"))):
+async def list_tournaments(staff: dict = Depends(require("tournaments.read"))):
     return {"items": await run_in_threadpool(tournaments.list_all_for_staff)}
 
 
 @router.post("/tournaments", status_code=201)
-async def create_tournament(body: TournamentIn, request: Request, staff: dict = Depends(require("tournaments.manage"))):
+async def create_tournament(body: TournamentIn, request: Request, staff: dict = Depends(require("tournaments.create"))):
     if body.starts_at.tzinfo is None:
         raise HTTPException(400, "starts_at_needs_timezone")
     await _audit(staff, "tournament.create", "tournament", None,
@@ -254,9 +254,11 @@ async def create_tournament(body: TournamentIn, request: Request, staff: dict = 
 
 
 @router.get("/tournaments/{tid}/participants")
-async def participants(tid: str, staff: dict = Depends(require("tournaments.manage"))):
+async def participants(tid: str, staff: dict = Depends(require("tournaments.read"))):
     """Who is playing in which room, with every detail needed to check the lobby."""
-    return {"participants": await run_in_threadpool(tournaments.participants_for_staff, _tid(tid)),
+    # Room-only admins see the rooms (to set the Room ID) but not the players' personal details.
+    can_see_players = svc.has_permission(staff["role"], "users.read")
+    return {"participants": (await run_in_threadpool(tournaments.participants_for_staff, _tid(tid))) if can_see_players else [],
             "rooms": await run_in_threadpool(tournaments.rooms_for_staff, tid)}
 
 
@@ -298,7 +300,7 @@ async def cancel(tid: str, body: CancelIn, request: Request, staff: dict = Depen
 
 @router.post("/rooms/{room_code}/credentials")
 async def room_credentials(room_code: str, body: CredentialsIn, request: Request,
-                           staff: dict = Depends(require("tournaments.manage"))):
+                           staff: dict = Depends(require("rooms.manage"))):
     if not _ROOM.match(room_code):
         raise HTTPException(404, "room_not_found")
     await _audit(staff, "room.credentials", "room", room_code, {}, request)      # the password is NOT logged
@@ -496,6 +498,8 @@ class AppSettingsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     signup_bonus_usd: str | None = Field(default=None, max_length=12)
     referral_reward_usd: str | None = Field(default=None, max_length=12)
+    rules_bn: str | None = Field(default=None, max_length=4000)
+    rules_en: str | None = Field(default=None, max_length=4000)
 
 
 @router.get("/app-settings")
@@ -511,6 +515,10 @@ async def set_app_settings(body: AppSettingsIn, request: Request, staff: dict = 
             changes["signup_bonus_cents"] = money.parse_usd(body.signup_bonus_usd)
         if body.referral_reward_usd is not None:
             changes["referral_reward_cents"] = money.parse_usd(body.referral_reward_usd)
+        if body.rules_bn is not None:
+            changes["rules_bn"] = body.rules_bn
+        if body.rules_en is not None:
+            changes["rules_en"] = body.rules_en
     except money.MoneyError:
         raise HTTPException(400, "invalid_amount") from None
     await _audit(staff, "settings.app", "system_settings", "app", changes, request)
