@@ -4,11 +4,12 @@
   "use strict";
   var S = window.S, h = S.h;
 
-  S.view("tournaments", "Tournaments", "tournaments.manage", function (root, args) {
+  S.view("tournaments", "Tournaments", "tournaments.read", function (root, args) {
     if (args[0]) { return detail(root, args[0]); }
     var list = h("div");
-    var create = h("button", { class: "btn", type: "button", text: "+ New tournament", onclick: openCreate });
-    S.fill(root, [h("div", { class: "row" }, [h("h2", { class: "grow", text: "Tournaments" }), create]), list]);
+    var create = h("button", { class: "btn", type: "button", text: "+ New tournament", onclick: function () { openCreate(false); } });
+    var friday = h("button", { class: "btn btn--ghost", type: "button", text: "ফ্রি শুক্রবার টুর্নামেন্ট (৫০ জন)", onclick: function () { openCreate(true); } });
+    S.fill(root, [S.can("tournaments.create") ? h("div", { class: "row" }, [create, friday]) : null, list]);
     async function load() {
       S.fill(list, h("div", { class: "hint", text: "Loading…" }));
       try {
@@ -20,16 +21,25 @@
           })))]) : h("div", { class: "hint", text: "No tournaments yet." }));
       } catch (e) { S.fill(list, h("div", { class: "card", text: S.err(e) })); }
     }
-    async function openCreate() {
-      var tz = "+06:00";
-      var a = await S.ask({ title: "New tournament", fields: [
-        { name: "title_bn", label: "Title (Bangla)", required: true }, { name: "title_en", label: "Title (English)", required: true },
-        { name: "player_count", label: "Players per room (4, 10 or 20)", value: "10", required: true },
-        { name: "entry_usd", label: "Entry fee $", value: "1.00", required: true }, { name: "prize_usd", label: "Prize pool $", value: "10.00", required: true },
-        { name: "kill_usd", label: "Per-kill reward $", value: "0.10", required: true }, { name: "booyah_usd", label: "Booyah reward $", value: "1.00", required: true },
-        { name: "starts", label: "Start time (Bangladesh time)", type: "datetime-local", required: true },
-        { name: "max_rooms", label: "Max rooms", value: "25", required: true },
-        { name: "rules_bn", label: "Rules (Bangla)", type: "textarea" }, { name: "rules_en", label: "Rules (English)", type: "textarea" }], ok: "Create" });
+    function nextFriday8pm() {
+      // Friday 20:00 Bangladesh time, as a value for the datetime-local field (the browser's own clock is used for "today").
+      var d = new Date(), add = (5 - d.getDay() + 7) % 7;
+      if (add === 0 && d.getHours() >= 19) { add = 7; }
+      d.setDate(d.getDate() + add);
+      var p = function (n) { return (n < 10 ? "0" : "") + n; };
+      return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T20:00";
+    }
+    async function openCreate(isFriday) {
+      var tz = "+06:00", F = isFriday;
+      var a = await S.ask({ title: F ? "ফ্রি শুক্রবার টুর্নামেন্ট" : "New tournament",
+        text: F ? "জয়েন ফি ০, কিলের পুরস্কার নেই, শুধু বুইয়া জিতলে পুরস্কার। শুধু বুইয়া পুরস্কারের পরিমাণ ঠিক করে দিন।" : "সব টাকার অঙ্ক ডলারে লিখুন (১ ডলার = ১৩০ টাকা)।", fields: [
+        { name: "title_bn", label: "Title (Bangla)", value: F ? "ফ্রি শুক্রবার টুর্নামেন্ট" : "", required: true }, { name: "title_en", label: "Title (English)", value: F ? "Free Friday Tournament" : "", required: true },
+        { name: "player_count", label: "Players per room (4, 10, 20 or 50)", value: F ? "50" : "10", required: true },
+        { name: "entry_usd", label: "Entry fee $", value: F ? "0" : "1.00", required: true }, { name: "prize_usd", label: "Prize pool $", value: F ? "1.00" : "10.00", required: true },
+        { name: "kill_usd", label: "Per-kill reward $", value: F ? "0" : "0.10", required: true }, { name: "booyah_usd", label: "Booyah reward $", value: F ? "1.00" : "1.00", required: true },
+        { name: "starts", label: "Start time (Bangladesh time)", type: "datetime-local", value: F ? nextFriday8pm() : "", required: true },
+        { name: "max_rooms", label: "Max rooms", value: F ? "1" : "25", hint: "প্রতি রুমে যত জন, ততজন করে নতুন রুম খুলবে। ফ্রি শুক্রবারে ১টি রুম (৫০ জন) যথেষ্ট।", required: true },
+        { name: "rules_bn", label: "Rules (Bangla)", type: "textarea", hint: "সাধারণ নিয়ম (বোমা, AWM ইত্যাদি) Settings থেকে সব টুর্নামেন্টে নিজে যুক্ত হয়। শুধু এই টুর্নামেন্টের বিশেষ নিয়ম এখানে লিখুন।" }, { name: "rules_en", label: "Rules (English)", type: "textarea" }], ok: "Create" });
       if (!a) { return; }
       try {
         await S.post("/tournaments", { title_bn: a.title_bn, title_en: a.title_en, player_count: Number(a.player_count), entry_usd: a.entry_usd, prize_usd: a.prize_usd,
@@ -48,8 +58,8 @@
         var all = await S.get("/tournaments"), t = all.items.filter(function (x) { return x.id === tid; })[0];
         if (!t) { S.fill(box, h("div", { class: "card", text: "Not found" })); return; }
         var p = await S.get("/tournaments/" + tid + "/participants");
-        var tools = [];
-        if (t.status === "upcoming" || t.status === "live") {
+        var tools = [], mgr = S.can("tournaments.manage");
+        if (mgr && (t.status === "upcoming" || t.status === "live")) {
           tools.push(h("button", { class: "btn btn--ghost btn--sm", type: "button", text: "Change prices", onclick: async function () {
             var f = [{ name: "prize_usd", label: "Prize pool $", value: S.usdInput(t.prize_cents) }, { name: "kill_usd", label: "Per-kill $", value: S.usdInput(t.kill_cents) }, { name: "booyah_usd", label: "Booyah $", value: S.usdInput(t.booyah_cents) }];
             if (t.status === "upcoming") { f.unshift({ name: "entry_usd", label: "Entry fee $", value: S.usdInput(t.entry_cents) }); }
@@ -58,9 +68,9 @@
             try { await S.patch("/tournaments/" + tid + "/prices", a); S.toast("Saved", "ok"); load(); } catch (e) { S.toast(S.err(e), "error"); }
           } }));
         }
-        if (t.status === "upcoming") { tools.push(statusBtn("Set LIVE", "live")); }
-        if (t.status === "live") { tools.push(statusBtn("Mark completed", "completed")); }
-        if (t.status === "upcoming" || t.status === "live") {
+        if (mgr && t.status === "upcoming") { tools.push(statusBtn("Set LIVE", "live")); }
+        if (mgr && t.status === "live") { tools.push(statusBtn("Mark completed", "completed")); }
+        if (mgr && (t.status === "upcoming" || t.status === "live")) {
           tools.push(h("button", { class: "btn btn--bad btn--sm", type: "button", text: "Cancel & refund", onclick: async function () {
             var a = await S.ask({ title: "Cancel tournament", text: "Every joined player is refunded their entry fee.", fields: [{ name: "reason", label: "Reason", required: true }], ok: "Cancel tournament", danger: true });
             if (!a) { return; }
@@ -78,22 +88,22 @@
               "Per kill", S.usd(t.kill_cents), "Booyah", S.usd(t.booyah_cents), "Players/room", String(t.player_count), "Joined", String(t.joined_count)].map(function (x) { return h("span", { text: x }); })),
             t.cancel_reason ? h("div", { class: "hint", text: "Cancel reason: " + t.cancel_reason }) : null, h("div", { class: "row", style: "margin-top:10px" }, tools)]),
           h("h3", { text: "Rooms" }), h("div", {}, p.rooms.map(roomCard)),
-          h("h3", { text: "Players (" + p.participants.length + ")" }),
-          h("div", { class: "scroll" }, [h("table", {}, [h("tr", {}, ["Room", "Slot", "Player", "FF UID", "FF name", "Status"].map(function (x) { return h("th", { text: x }); }))]
+          p.participants.length ? h("h3", { text: "Players (" + p.participants.length + ")" }) : null,
+          p.participants.length ? h("div", { class: "scroll" }, [h("table", {}, [h("tr", {}, ["Room", "Slot", "Player", "FF UID", "FF name", "Status"].map(function (x) { return h("th", { text: x }); }))]
             .concat(p.participants.map(function (r) {
               return h("tr", {}, [h("td", { text: String(r.room_no) }), h("td", { text: String(r.slot_no) }), h("td", { text: (r.player_id || r.uid) + (r.telegram_username ? " @" + r.telegram_username : "") }),
                 h("td", { class: "mono", text: r.ff_uid }), h("td", { text: r.ff_name }), h("td", {}, [S.badge(r.status)])]);
-            })))])]);
+            })))]) : null]);
       } catch (e) { S.fill(box, h("div", { class: "card", text: S.err(e) })); }
     }
     function roomCard(r) {
       return h("div", { class: "card" }, [h("div", { class: "row" }, [h("b", { text: "Room " + r.room_no + " · " + r.match_code }), S.badge(r.status), h("span", { class: "hint", text: r.filled + "/" + r.capacity }),
         h("span", { class: "hint", text: r.credentials_set ? "ID/password set · reveals " + S.dt(r.reveal_at) : "ID/password not set" }),
-        h("button", { class: "btn btn--ghost btn--sm", type: "button", text: r.credentials_set ? "Change room ID" : "Set room ID", onclick: async function () {
-          var a = await S.ask({ title: "Room " + r.room_no + " credentials", text: "Players see these 10 minutes before the start. Stored encrypted.", fields: [{ name: "room_id", label: "Room ID", required: true }, { name: "room_password", label: "Room password", required: true }], ok: "Save" });
+        S.can("rooms.manage") ? h("button", { class: "btn btn--sm", type: "button", text: r.credentials_set ? "Change room ID" : "Set room ID", onclick: async function () {
+          var a = await S.ask({ title: "Room " + r.room_no + " credentials", text: "Players see these 15 minutes before the start. Stored encrypted.", fields: [{ name: "room_id", label: "Room ID", required: true }, { name: "room_password", label: "Room password", required: true }], ok: "Save" });
           if (!a) { return; }
           try { await S.post("/rooms/" + r.room_code + "/credentials", a); S.toast("Saved", "ok"); load(); } catch (e) { S.toast(S.err(e), "error"); }
-        } })])]);
+        } }) : null])]);
     }
     load();
   }
