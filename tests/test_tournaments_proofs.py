@@ -97,7 +97,7 @@ def test_room_credentials_are_sealed_and_revealed_on_time(monkeypatch):
     assert s2.startswith("enc:") and T.unseal(s2) == "RoomPass-77"
     object.__setattr__(settings, "field_encryption_key", "")
     assert T.unseal(T.seal("abc123")) == "abc123"
-    assert T.reveal_time(NOW) == NOW - timedelta(minutes=10)
+    assert T.reveal_time(NOW) == NOW - timedelta(minutes=15)
 
 
 def test_public_view_exposes_no_secrets():
@@ -193,3 +193,19 @@ def test_referral_link(monkeypatch):
     assert referrals.referral_link("ABCD2345") == "https://t.me/GameArenaBot?start=ref_ABCD2345"
     object.__setattr__(settings, "bot_username", "")
     assert referrals.referral_link("ABCD2345") is None
+
+
+def test_proof_window_is_20_minutes_after_match_finished():
+    base = NOW - timedelta(hours=1)
+    def ctx2(done):
+        c = {"tournament": {"status": "completed", "starts_at": base, "completed_at": done}}
+        return ctx(**c)
+    proofs.plan_submit(**ctx2(NOW - timedelta(minutes=19)))                 # inside 20 minutes
+    with pytest.raises(proofs.ProofError) as e:
+        proofs.plan_submit(**ctx2(NOW - timedelta(minutes=21)))             # too late
+    assert e.value.code == "submission_window_closed"
+
+
+def test_free_friday_style_tournament_and_50_players_allowed():
+    assert 50 in T.PLAYER_COUNTS
+    assert T.REVEAL_MINUTES_BEFORE == 15 and T.PROOF_WINDOW_MINUTES == 20
