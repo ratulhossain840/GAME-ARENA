@@ -20,7 +20,8 @@ from app.services import images, notifications, wallet
 log = logging.getLogger("game_arena.proofs")
 
 RESULT_TYPES = ("booyah", "top5", "participated")
-SUBMIT_WINDOW_HOURS = 72
+SUBMIT_WINDOW_HOURS = 3        # safety cap after the start when staff never mark the match finished
+PROOF_WINDOW_MINUTES = 20      # after the match is marked finished
 MAX_KILLS = 60
 
 
@@ -43,7 +44,9 @@ def plan_submit(*, result_type: str, kills, match: dict | None, tournament: dict
         raise ProofError("not_a_participant", 403)            # same answer whatever the reason
     if tournament["status"] not in ("live", "completed") or now < tournament["starts_at"]:
         raise ProofError("match_not_started", 409)
-    if now > tournament["starts_at"] + timedelta(hours=SUBMIT_WINDOW_HOURS):
+    done = tournament.get("completed_at")
+    deadline = (done + timedelta(minutes=PROOF_WINDOW_MINUTES)) if done else tournament["starts_at"] + timedelta(hours=SUBMIT_WINDOW_HOURS)
+    if now > deadline:
         raise ProofError("submission_window_closed", 409)
     if existing is not None and existing.get("status") != "rejected":
         raise ProofError("already_submitted", 409)
@@ -139,10 +142,10 @@ def list_for_review(status: str = "pending", limit: int = 50) -> list[dict]:
 
     if status not in ("pending", "approved", "rejected"):
         raise ProofError("invalid_status")
-    q = (db.get_db().collection(db.MATCH_PROOFS).where("status", "==", status)
-         .order_by("submitted_at", direction=Query.ASCENDING).limit(min(limit, 100)))
+    snaps = list(db.get_db().collection(db.MATCH_PROOFS).where("status", "==", status).limit(500).stream())
+    snaps.sort(key=lambda s: s.to_dict().get("submitted_at") or datetime.min.replace(tzinfo=timezone.utc))
     out = []
-    for s in q.stream():
+    for s in snaps[:min(limit, 100)]:
         d = s.to_dict()
         d.pop("sha256", None)
         d.pop("delete_url", None)
