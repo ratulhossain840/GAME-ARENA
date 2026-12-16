@@ -9,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.deps import rate_limit_user
-from app.services import tournaments
+from app.services import appconfig, tournaments
 from app.services.tournaments import TournamentError
 
 router = APIRouter(prefix="/api/v1/tournaments", tags=["tournaments"])
@@ -55,7 +55,9 @@ async def my_registrations(user: dict = Depends(rate_limit_user("tour_mine", 30,
 @router.get("/{tid}")
 async def detail(tid: str, user: dict = Depends(rate_limit_user("tour_detail", 60, 60))):
     try:
-        return await run_in_threadpool(tournaments.get_public, _tid(tid))
+        out = await run_in_threadpool(tournaments.get_public, _tid(tid))
+        out["default_rules"] = await run_in_threadpool(appconfig.default_rules)
+        return out
     except TournamentError as e:
         _raise(e)
 
