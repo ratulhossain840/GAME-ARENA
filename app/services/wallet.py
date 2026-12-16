@@ -11,6 +11,7 @@ Deposits and withdrawals are reviewed by staff (see services/payments.py).
 from __future__ import annotations
 
 import re
+from datetime import datetime, timezone
 from dataclasses import dataclass
 
 from app import db
@@ -100,17 +101,17 @@ def get_balances(uid: int) -> dict:
 
 
 def list_history(uid: int, limit: int = 50, before=None) -> list[dict]:
-    """Newest first. Requires the composite index (uid ASC, created_at DESC)."""
-    from google.cloud.firestore import Query
+    """Newest first. No composite index needed."""
 
-    q = (db.get_db().collection(db.LEDGER).where("uid", "==", uid)
-         .order_by("created_at", direction=Query.DESCENDING).limit(min(limit, 100)))
+    # Equality filter only (no composite index needed); newest first is sorted here.
+    docs = list(db.get_db().collection(db.LEDGER).where("uid", "==", uid).limit(2000).stream())
+    rows = [(d.to_dict(), d.id) for d in docs]
+    rows.sort(key=lambda r: r[0].get("created_at") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
     if before is not None:
-        q = q.start_after({"created_at": before})
+        rows = [r for r in rows if r[0].get("created_at") and r[0]["created_at"] < before]
     out = []
-    for doc in q.stream():
-        d = doc.to_dict()
-        d["id"] = doc.id
+    for d, doc_id in rows[:min(limit, 100)]:
+        d["id"] = doc_id
         d.pop("staff_id", None)          # never expose staff identity to players
         d.pop("idempotency_key", None)
         out.append(d)
