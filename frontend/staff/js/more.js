@@ -4,16 +4,22 @@
   "use strict";
   var S = window.S, h = S.h;
 
-  S.view("overview", "Overview", "overview.read", function (root) {
-    var box = h("div", { class: "grid" });
-    S.fill(root, [h("h2", { text: "Overview" }), box]);
+  S.view("overview", "Overview", null, function (root) {
+    var tiles = h("div", { class: "grid" }), links = h("div", { class: "cards" });
+    S.fill(root, [h("h2", { text: "স্বাগতম, " + S.staff.display_name }), h("p", { class: "hint", text: S.meta.overview[1] }), tiles,
+      h("h3", { text: "কী করতে চান?" }), links]);
+    S.fill(links, S.allowed().filter(function (n) { return n !== "overview"; }).map(function (n) {
+      return h("a", { class: "navcard", href: "#/" + n }, [h("b", { text: S.views[n].label }), h("span", { text: (S.meta[n] || [])[1] || "" })]);
+    }));
+    if (!S.can("overview.read")) { return; }
     S.get("/overview").then(function (o) {
-      var items = [["Players", o.users, "users"], ["Pending deposits", o.pending_deposits, "payments"], ["Pending withdrawals", o.pending_withdrawals, "payments"], ["Open tickets", o.open_tickets, "support"],
-        ["Pending proofs", o.pending_proofs, "proofs"], ["Upcoming tournaments", o.upcoming_tournaments, "tournaments"], ["Live tournaments", o.live_tournaments, "tournaments"], ["Pending referrals", o.pending_referrals, "referrals"]];
-      S.fill(box, items.filter(function (i) { return i[1] !== undefined; }).map(function (i) {
-        return h("a", { class: "stat", href: "#/" + i[2], style: "text-decoration:none;color:inherit" }, [h("b", { text: String(i[1]) }), h("span", { class: "hint", text: i[0] })]);
+      var items = [["অপেক্ষমাণ ডিপোজিট", o.pending_deposits, "payments"], ["অপেক্ষমাণ উইথড্র", o.pending_withdrawals, "payments"], ["অপেক্ষমাণ রেজাল্ট", o.pending_proofs, "proofs"],
+        ["খোলা সাপোর্ট টিকিট", o.open_tickets, "support"], ["আসন্ন টুর্নামেন্ট", o.upcoming_tournaments, "tournaments"], ["চলমান টুর্নামেন্ট", o.live_tournaments, "tournaments"],
+        ["মোট প্লেয়ার", o.users, "users"], ["অপেক্ষমাণ রেফারেল", o.pending_referrals, "referrals"]];
+      S.fill(tiles, items.filter(function (i) { return i[1] !== undefined && S.views[i[2]] && (!S.views[i[2]].perm || S.can(S.views[i[2]].perm)); }).map(function (i) {
+        return h("a", { class: "stat" + (i[1] > 0 && i[2] !== "users" ? " stat--hot" : ""), href: "#/" + i[2], style: "text-decoration:none;color:inherit" }, [h("b", { text: String(i[1]) }), h("span", { class: "hint", text: i[0] })]);
       }));
-    }).catch(function (e) { S.fill(box, h("div", { class: "card", text: S.err(e) })); });
+    }).catch(function () { /* tiles are optional */ });
   });
 
   S.view("notify", "Notifications", "notify.send", function (root) {
@@ -68,7 +74,9 @@
   S.view("accounts", "Team accounts", "staff.manage", function (root) {
     var box = h("div");
     var add = h("button", { class: "btn", type: "button", text: "+ New team member", onclick: async function () {
-      var a = await S.ask({ title: "New team member", text: "Roles: management, operations, support, team.", fields: [{ name: "email", label: "Email", required: true }, { name: "display_name", label: "Name", required: true }, { name: "role", label: "Role", value: "support", required: true }, { name: "password", label: "Temporary password (12+ chars)", type: "password", required: true }], ok: "Create" });
+      var a = await S.ask({ title: "New team member", text: "যাকে অ্যাডমিন করবেন তাকে এই ইমেইল ও পাসওয়ার্ড দিন। সে /staff/ পেজে লগইন করবে।", fields: [{ name: "email", label: "Email", required: true }, { name: "display_name", label: "Name", required: true },
+        { name: "role", label: "Role", type: "select", options: [["admin", "অ্যাডমিন — শুধু টুর্নামেন্ট বানাবে ও রুম আইডি/পাসওয়ার্ড দেবে"], ["support", "সাপোর্ট — শুধু টিকিটের উত্তর"], ["team", "টিম — রেজাল্ট যাচাই ও টিকিট"], ["operations", "অপারেশন — টুর্নামেন্ট, প্লেয়ার, রেজাল্ট (টাকা ছাড়া)"], ["management", "সুপার অ্যাডমিন — সব ক্ষমতা"]], required: true },
+        { name: "password", label: "Temporary password (12+ chars)", type: "password", required: true }], ok: "Create" });
       if (!a) { return; }
       try { await S.post("/accounts", a); S.toast("Created", "ok"); load(); } catch (e) { S.toast(S.err(e), "error"); }
     } });
@@ -78,7 +86,7 @@
         var r = await S.get("/accounts");
         S.fill(box, h("div", { class: "scroll" }, [h("table", {}, [h("tr", {}, ["Name", "Email", "Role", "Active", "2FA", ""].map(function (x) { return h("th", { text: x }); }))].concat(r.items.map(function (a) {
           var tog = h("button", { class: "btn btn--ghost btn--sm", type: "button", text: a.is_active ? "Disable" : "Enable", onclick: function () { S.act(tog, function () { return S.patch("/accounts/" + a.id, { is_active: !a.is_active }); }, "Updated", load); } });
-          return h("tr", {}, [h("td", { text: a.display_name }), h("td", { text: a.email }), h("td", { text: a.role }), h("td", { text: String(a.is_active) }), h("td", { text: String(!!a.totp_enabled) }), h("td", {}, [tog])]);
+          return h("tr", {}, [h("td", { text: a.display_name }), h("td", { text: a.email }), h("td", { text: S.role(a.role) }), h("td", { text: String(a.is_active) }), h("td", { text: String(!!a.totp_enabled) }), h("td", {}, [tog])]);
         })))]));
       } catch (e) { S.fill(box, h("div", { class: "card", text: S.err(e) })); }
     }
