@@ -7,9 +7,12 @@ and internal staff notes are never returned to players.
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 
 from app import db
 from app.services import notifications
+
+_EPOCH = datetime.min.replace(tzinfo=timezone.utc)
 
 log = logging.getLogger("game_arena.support")
 
@@ -100,9 +103,9 @@ def create_ticket(uid: int, category: str, subject: str, body: str,
 def list_tickets(uid: int, limit: int = 30) -> list[dict]:
     from google.cloud.firestore import Query
 
-    q = (db.get_db().collection(db.SUPPORT_TICKETS).where("uid", "==", uid)
-         .order_by("updated_at", direction=Query.DESCENDING).limit(min(limit, 50)))
-    return [public_ticket(d.to_dict()) for d in q.stream()]
+    rows = [d.to_dict() for d in db.get_db().collection(db.SUPPORT_TICKETS).where("uid", "==", uid).limit(300).stream()]
+    rows.sort(key=lambda r: r.get("updated_at") or _EPOCH, reverse=True)
+    return [public_ticket(r) for r in rows[:min(limit, 50)]]
 
 
 def _owned_ticket(uid: int, code: str):
@@ -119,12 +122,13 @@ def get_conversation(uid: int, code: str) -> dict:
     from google.cloud.firestore import Query
 
     _, ticket = _owned_ticket(uid, code)
-    q = (db.get_db().collection(db.SUPPORT_MESSAGES).where("ticket_code", "==", code)
-         .where("is_internal_note", "==", False)
-         .order_by("created_at", direction=Query.ASCENDING).limit(MAX_MESSAGES_PER_TICKET))
+    docs = list(db.get_db().collection(db.SUPPORT_MESSAGES).where("ticket_code", "==", code).limit(MAX_MESSAGES_PER_TICKET * 2).stream())
+    docs.sort(key=lambda s: s.to_dict().get("created_at") or _EPOCH)
     msgs = []
-    for doc in q.stream():
+    for doc in docs:
         d = doc.to_dict()
+        if d.get("is_internal_note"):
+            continue                                     # private team notes never reach the player
         d["id"] = doc.id
         msgs.append(public_message(d))
     return {"ticket": public_ticket(ticket), "messages": msgs}
@@ -238,8 +242,8 @@ def list_for_staff(status: str | None = None, priority: str | None = None,
     q = db.get_db().collection(db.SUPPORT_TICKETS)
     if status:
         q = q.where("status", "==", status)
-    q = q.order_by("updated_at", direction=Query.DESCENDING).limit(min(limit, 200))
-    rows = [_staff_ticket(s.to_dict()) for s in q.stream()]
+    raw = sorted((s.to_dict() for s in q.limit(500).stream()), key=lambda r: r.get("updated_at") or _EPOCH, reverse=True)
+    rows = [_staff_ticket(r) for r in raw[:min(limit, 200)]]
     if priority:
         rows = [r for r in rows if r["priority"] == priority]
     if assigned_to == "none":
@@ -259,9 +263,9 @@ def get_for_staff(code: str) -> dict:
         raise SupportError("ticket_not_found", 404)
     t = snap.to_dict()
     msgs = []
-    q = (fs.collection(db.SUPPORT_MESSAGES).where("ticket_code", "==", code)
-         .order_by("created_at", direction=Query.ASCENDING).limit(MAX_MESSAGES_PER_TICKET))
-    for m in q.stream():
+    ms = list(fs.collection(db.SUPPORT_MESSAGES).where("ticket_code", "==", code).limit(MAX_MESSAGES_PER_TICKET * 2).stream())
+    ms.sort(key=lambda s: s.to_dict().get("created_at") or _EPOCH)
+    for m in ms:
         d = m.to_dict()
         msgs.append({"id": m.id, "sender_type": d["sender_type"], "staff_id": d.get("sender_staff_id"),
                      "body": d["body"], "internal": bool(d.get("is_internal_note")),
