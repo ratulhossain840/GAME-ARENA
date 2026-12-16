@@ -84,6 +84,7 @@
   S.view("settings", "Settings", "settings.manage", function (root) {
     var box = h("div");
     S.fill(root, [h("h2", { text: "Payment settings" }), h("p", { class: "hint", text: "Players pay to the account you enter here. 1 USD = ৳130 is fixed in code. USDT counts as 1 USD." }), box,
+      h("h3", { text: "সব টুর্নামেন্টের ডিফল্ট নিয়ম" }), h("div", { id: "rules" }),
       h("h3", { text: "Bonuses (USD, 0 = off)" }), h("div", { id: "bonus" })]);
     async function load() {
       var r = await S.get("/payments/config");
@@ -111,7 +112,15 @@
     load().catch(function (e) { S.fill(box, h("div", { class: "card", text: S.err(e) })); });
     (async function () {
       try {
-        var a = await S.get("/app-settings"), sb = h("input", { value: S.usdInput(a.signup_bonus_cents) }), rr = h("input", { value: S.usdInput(a.referral_reward_cents) });
+        var a = await S.get("/app-settings");
+        var rb = h("textarea", { style: "min-height:150px" }), re_ = h("textarea", { style: "min-height:150px" });
+        rb.value = a.rules_bn || ""; re_.value = a.rules_en || "";
+        var rsave = h("button", { class: "btn", type: "button", text: "নিয়ম সেভ করুন", onclick: function () {
+          S.act(rsave, function () { return S.post("/app-settings", { rules_bn: rb.value, rules_en: re_.value }); }, "Saved", function () { rsave.disabled = false; });
+        } });
+        S.fill(root.querySelector("#rules"), h("div", { class: "card" }, [h("p", { class: "hint", text: "প্রতি লাইনে একটি নিয়ম লিখুন। এগুলো প্রতিটি টুর্নামেন্টের পেজে এবং জয়েন করার সময় প্লেয়ারদের দেখানো হয়। (বোমা মারা যাবে না, AWM চলবে না ইত্যাদি।)" }),
+          S.field("নিয়ম (বাংলায়)", rb), S.field("Rules (English)", re_), h("div", { style: "margin-top:10px" }, [rsave])]));
+        var sb = h("input", { value: S.usdInput(a.signup_bonus_cents) }), rr = h("input", { value: S.usdInput(a.referral_reward_cents) });
         var b = h("button", { class: "btn", type: "button", text: "Save bonuses", onclick: function () {
           S.act(b, function () { return S.post("/app-settings", { signup_bonus_usd: sb.value, referral_reward_usd: rr.value }); }, "Saved", function () { b.disabled = false; });
         } });
