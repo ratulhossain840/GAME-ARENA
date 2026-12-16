@@ -35,8 +35,10 @@ log = logging.getLogger("game_arena.staff")
 
 PERMISSIONS: dict[str, set[str]] = {
     "management": {"*"},
-    "operations": {"overview.read", "users.read", "users.manage", "tournaments.manage", "proofs.review", "players.lookup",
+    "operations": {"overview.read", "users.read", "users.manage", "tournaments.manage", "tournaments.read", "tournaments.create", "rooms.manage", "proofs.review", "players.lookup",
                    "notify.send", "referrals.manage", "tickets.read", "tickets.reply", "tickets.manage"},
+    # "admin": creates tournaments and puts the Room ID + password in. Nothing else (no money, no players, no prices later).
+    "admin": {"overview.read", "tournaments.read", "tournaments.create", "rooms.manage"},
     "support": {"overview.read", "users.read", "tickets.read", "tickets.reply", "tickets.manage"},
     "team": {"overview.read", "users.read", "tickets.read", "tickets.reply", "proofs.review", "players.lookup"},
 }
