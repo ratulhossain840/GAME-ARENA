@@ -14,6 +14,19 @@ DEFAULTS = {
 }
 LIMITS = {"signup_bonus_cents": 100_000, "referral_reward_cents": 100_000}     # up to $1,000
 
+# Rules shown on EVERY tournament (before the tournament's own rules). Management edits them in Settings.
+TEXT_DEFAULTS = {
+    "rules_bn": ("১. গেমে বোমা (গ্রেনেড) ব্যবহার করা যাবে না।\n২. AWM ব্যবহার করা যাবে না।\n"
+                 "৩. হ্যাক, চিট বা তৃতীয় পক্ষের অ্যাপ ব্যবহার করলে আইডি ব্যান হবে ও পুরস্কার মিলবে না।\n"
+                 "৪. ম্যাচ শেষ হওয়ার ২০ মিনিটের মধ্যে অ্যাপে কিল ও বুইয়ার স্ক্রিনশট জমা দিতে হবে। দেরিতে জমা নেওয়া হবে না।\n"
+                 "৫. সঠিক Free Fire UID ও নাম দিতে হবে।"),
+    "rules_en": ("1. No bombs (grenades) in the game.\n2. No AWM.\n"
+                 "3. Hacks, cheats or third-party apps mean an ID ban and no reward.\n"
+                 "4. Submit your kills and Booyah screenshot in the app within 20 minutes after the match ends. Late proofs are not accepted.\n"
+                 "5. Enter your correct Free Fire UID and name."),
+}
+TEXT_MAX = 4000
+
 _cache: tuple[float, dict] | None = None
 
 
@@ -24,6 +37,9 @@ def get() -> dict:
     snap = db.get_db().collection(db.SYSTEM_SETTINGS).document("app").get()
     val = (snap.to_dict() or {}).get("value", {}) if snap.exists else {}
     out = {k: _clean(k, val.get(k, d)) for k, d in DEFAULTS.items()}
+    for k, d in TEXT_DEFAULTS.items():
+        v = val.get(k)
+        out[k] = v if isinstance(v, str) and v.strip() and len(v) <= TEXT_MAX else d
     _cache = (time.monotonic() + 30, out)
     return out
 
@@ -40,6 +56,11 @@ def update(changes: dict, staff_id: str) -> dict:
 
     current = dict(get())
     for k, v in changes.items():
+        if k in TEXT_DEFAULTS:
+            if not isinstance(v, str) or not v.strip() or len(v) > TEXT_MAX:
+                raise ValueError("invalid_setting")
+            current[k] = v.strip()
+            continue
         if k not in DEFAULTS or isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= LIMITS[k]:
             raise ValueError("invalid_setting")
         current[k] = v
@@ -55,3 +76,8 @@ def signup_bonus_cents() -> int:
 
 def referral_reward_cents() -> int:
     return get()["referral_reward_cents"]
+
+
+def default_rules() -> dict:
+    g = get()
+    return {"bn": g["rules_bn"], "en": g["rules_en"]}
