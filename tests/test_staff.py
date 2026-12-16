@@ -112,3 +112,13 @@ def test_weak_secret_refused():
                                   "proofs", "referrals", "support", "notifications", "wallet", "staff_players"])
 def test_router_modules_import(name):
     importlib.import_module(f"app.routers.{name}")
+
+
+def test_admin_role_can_only_create_tournaments_and_set_rooms():
+    h = staff.has_permission
+    assert h("admin", "tournaments.create") and h("admin", "rooms.manage") and h("admin", "tournaments.read")
+    for perm in ("users.read", "tournaments.manage", "wallet.adjust", "payments.review", "settings.manage",
+                 "proofs.review", "tickets.read", "notify.send", "staff.manage"):
+        assert not h("admin", perm), perm
+    assert h("operations", "rooms.manage") and h("management", "rooms.manage")
+    assert "admin" in staff.ROLES
