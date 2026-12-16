@@ -10,6 +10,7 @@
   var state = { user: null, balances: null, notice: null, unread: 0 };
   var views = {};
   var current = null;
+  var BOOT_AT = Date.now();
 
   // ───────────── tiny DOM helpers ─────────────
   function h(tag, attrs, children) {
@@ -22,9 +23,12 @@
       else if (k.slice(0, 2) === "on" && typeof v === "function") { el.addEventListener(k.slice(2), v); }
       else { el.setAttribute(k, v === true ? "" : v); }
     });
+    var isKv = /(^|\s)kv(\s|$)/.test(attrs && attrs.class || "");
     [].concat(children || []).forEach(function (c) {
       if (c === null || c === undefined || c === false) { return; }
-      el.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+      // In a "kv" grid every plain string must be its own cell, or two strings would merge into one line.
+      if (typeof c === "string") { c = isKv ? h("span", { text: c }) : document.createTextNode(c); }
+      el.appendChild(c);
     });
     return el;
   }
@@ -124,7 +128,7 @@
   function showFullPage(titleKey, bodyText, retry) {
     var app = document.getElementById("app");
     app.replaceChildren(h("div", { class: "boot" }, [
-      h("div", { class: "boot__logo", "aria-hidden": "true", text: "GA" }),
+      h("img", { class: "boot__logo boot__logo--still", src: "/img/logo.webp", width: "96", height: "96", alt: "GAME ARENA" }),
       h("h1", { text: t(titleKey) }),
       h("p", { text: bodyText }),
       retry ? h("button", { class: "btn", type: "button", onclick: retry, text: t("boot.fail.retry") }) : null
@@ -195,7 +199,9 @@
   var TAB_OF = { support: "more", referrals: "more", profile: "more" };
 
   function route() {
-    var raw = (location.hash || "#/home").replace(/^#\/?/, "");
+    // Telegram opens the app with "#tgWebAppData=..." in the address: that is not a screen, so show home.
+    var hash = /^#\//.test(location.hash || "") ? location.hash : "#/home";
+    var raw = hash.replace(/^#\/?/, "");
     var parts = raw.split("/");
     var name = parts[0] || "home";
     return { name: name, args: parts.slice(1).map(decodeURIComponent) };
@@ -212,7 +218,7 @@
       render();
     } });
     var top = h("header", { class: "top" }, [
-      h("div", { class: "top__title", text: t("app.name") }),
+      h("div", { class: "top__title" }, [h("img", { class: "top__logo", src: "/img/logo-192.png", width: "32", height: "32", alt: "" }), h("span", { text: t("app.name") })]),
       h("div", { class: "top__right" }, [langBtn])
     ]);
     var nav = h("nav", { class: "nav", "aria-label": "Main" }, NAV.map(function (n) {
@@ -336,7 +342,7 @@
       if (tg) {
         tg.ready();
         tg.expand();
-        try { tg.setHeaderColor("#0a0e1a"); tg.setBackgroundColor("#0a0e1a"); } catch (e) { /* older clients */ }
+        try { tg.setHeaderColor("#0b0506"); tg.setBackgroundColor("#0b0506"); } catch (e) { /* older clients */ }
         if (tg.BackButton) { tg.BackButton.onClick(function () { history.length > 1 ? history.back() : go("home"); }); }
       }
       var ok = await login();
@@ -348,8 +354,13 @@
       return;
     }
 
+    // Let the logo animation play for a moment even when login is instant.
+    var wait = 1700 - (Date.now() - BOOT_AT);
+    if (wait > 0) { await new Promise(function (r) { setTimeout(r, wait); }); }
+    var boot = document.getElementById("boot");
+    if (boot) { boot.classList.add("boot--out"); await new Promise(function (r) { setTimeout(r, 260); }); }
+    if (!/^#\//.test(location.hash || "")) { try { history.replaceState(null, "", location.pathname + location.search + "#/home"); } catch (e) { location.hash = "#/home"; } }
     renderShell();
-    if (!location.hash) { location.hash = "#/home"; }
     render();
     window.addEventListener("hashchange", render);
     startPolling();
