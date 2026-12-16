@@ -31,12 +31,13 @@ from app.services import notifications, wallet
 
 log = logging.getLogger("game_arena.tournaments")
 
-PLAYER_COUNTS = (4, 10, 20)
+PLAYER_COUNTS = (4, 10, 20, 50)
 FF_UID_RE = re.compile(r"^[0-9]{6,14}$")     # ASCII only: \d would also match Bengali digits
 _BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 _NAME_BAD = re.compile(r"[\x00-\x1f\x7f<>]")
 REMINDER_MINUTES = 15
-REVEAL_MINUTES_BEFORE = 10
+REVEAL_MINUTES_BEFORE = 15            # room ID and password appear this many minutes before the start
+PROOF_WINDOW_MINUTES = 20             # result proofs are accepted this long after the match is marked finished
 LIST_CACHE_SECONDS = 15
 STATUS_FLOW = {"upcoming": {"live"}, "live": {"completed"}}
 
@@ -147,6 +148,8 @@ def public_tournament(tid: str, d: dict, now: datetime | None = None) -> dict:
         "booyah_cents": d.get("booyah_cents", 0), "rules_bn": d.get("rules_bn", ""),
         "rules_en": d.get("rules_en", ""), "starts_at": _iso(d["starts_at"]),
         "joinable": d["status"] == "upcoming" and now < d["starts_at"] and not prog["full"],
+        "reveal_minutes": REVEAL_MINUTES_BEFORE, "proof_window_minutes": PROOF_WINDOW_MINUTES,
+        "completed_at": _iso(d.get("completed_at")),
     }
 
 
@@ -162,10 +165,9 @@ def list_public(status: str, limit: int = 20) -> list[dict]:
     hit = _cache.get(status)
     if hit and hit[0] > time.monotonic():
         return hit[1]
-    direction = Query.ASCENDING if status == "upcoming" else Query.DESCENDING
-    q = (db.get_db().collection(db.TOURNAMENTS).where("status", "==", status)
-         .order_by("starts_at", direction=direction).limit(min(limit, 30)))
-    items = [public_tournament(s.id, s.to_dict()) for s in q.stream()]
+    docs = [(s.id, s.to_dict()) for s in db.get_db().collection(db.TOURNAMENTS).where("status", "==", status).limit(300).stream()]
+    docs.sort(key=lambda r: r[1]["starts_at"], reverse=(status != "upcoming"))
+    items = [public_tournament(i, d) for i, d in docs[:min(limit, 60)]]
     _cache[status] = (time.monotonic() + LIST_CACHE_SECONDS, items)
     return items
 
@@ -383,7 +385,7 @@ def set_status(tid: str, new_status: str) -> None:
     t = snap.to_dict()
     if new_status not in STATUS_FLOW.get(t["status"], set()):
         raise TournamentError("invalid_status_change", 409)
-    ref.update({"status": new_status})
+    ref.update({"status": new_status, **({"completed_at": datetime.now(timezone.utc)} if new_status == "completed" else {})})
     _cache.clear()
     if new_status == "live":
         _notify_participants(tid, "match", "ম্যাচ শুরু হয়েছে", "Match is live",
@@ -391,8 +393,8 @@ def set_status(tid: str, new_status: str) -> None:
                              f"{t['title_en']} has started. Check the room details in the app.")
     elif new_status == "completed":
         _notify_participants(tid, "match", "ম্যাচ শেষ", "Match finished",
-                             f"{t['title_bn']} শেষ হয়েছে। রেজাল্ট স্ক্রিনশট জমা দিন।",
-                             f"{t['title_en']} has finished. Please submit your result screenshot.")
+                             f"{t['title_bn']} শেষ হয়েছে। আগামী {PROOF_WINDOW_MINUTES} মিনিটের মধ্যে অ্যাপে কিল ও বুইয়ার স্ক্রিনশট জমা দিন, দেরিতে নেওয়া হবে না।",
+                             f"{t['title_en']} has finished. Submit your kills and Booyah screenshot in the app within {PROOF_WINDOW_MINUTES} minutes; late proofs are not accepted.")
 
 
 def cancel_tournament(tid: str, reason: str) -> dict:
@@ -450,12 +452,11 @@ def reminder_sweep() -> int:
     fs = db.get_db()
     now = datetime.now(timezone.utc)
     soon = now + timedelta(minutes=REMINDER_MINUTES)
-    q = (fs.collection(db.TOURNAMENTS).where("status", "==", "upcoming")
-         .where("starts_at", "<=", soon).limit(10))
+    q = fs.collection(db.TOURNAMENTS).where("status", "==", "upcoming").limit(200)
     sent = 0
     for s in q.stream():
         t = s.to_dict()
-        if t.get("reminder_sent") or t["starts_at"] <= now:
+        if t.get("reminder_sent") or t["starts_at"] <= now or t["starts_at"] > soon:
             continue
         s.reference.update({"reminder_sent": True})            # mark first: never remind twice
         mins = max(1, int((t["starts_at"] - now).total_seconds() // 60))
