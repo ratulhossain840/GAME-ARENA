@@ -16,7 +16,7 @@ from app.core.security import create_player_token
 from app.core.telegram_auth import InitDataError, validate_init_data
 from app.deps import current_user, invalidate_user, rate_limit_ip, rate_limit_user
 from app.core import money
-from app.services import appconfig, wallet
+from app.services import appconfig, referral, wallet
 
 log = logging.getLogger("game_arena.auth")
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
@@ -49,6 +49,7 @@ _REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 class TelegramLogin(BaseModel):
     init_data: str = Field(min_length=10, max_length=4096)
+    device_id: str | None = Field(default=None, max_length=64)        # random id kept on the phone (one referral per phone)
 
 
 class NoticeAck(BaseModel):
@@ -156,6 +157,7 @@ def telegram_login(body: TelegramLogin):
 
     fs = db.get_db()
     snap = fs.collection(db.USERS).document(str(tg.id)).get()
+    is_new = not snap.exists
     if snap.exists:
         user = snap.to_dict()
         if user.get("status") != "active":
@@ -176,6 +178,10 @@ def telegram_login(body: TelegramLogin):
         user = _create_user(fs, tg, start_param)
 
     _grant_signup_bonus(fs, user)
+    try:
+        referral.on_login(fs, user, body.device_id, is_new)
+    except Exception:                                            # noqa: BLE001
+        log.exception("Referral step failed for %s", tg.id)       # login must never fail because of it
     return {
         "token": create_player_token(tg.id),
         "user": public_user(user),
