@@ -1,11 +1,7 @@
 # app/routers/referrals.py
-"""Referral dashboard and qualification. The reward (USD cents) is set by management in the dashboard; 0 = off.
-
-A referral is created when the invited person first opens the app. It QUALIFIES (and the inviter
-gets points) only after the invited account has been genuinely used: bot started, at least 24 hours
-old, and at least 3 paid tournament entries. Rapid-fire invitations are held for manual review.
-Device fingerprints are deliberately NOT used as proof of identity.
-"""
+"""Referral dashboard. The reward is FIXED in code (money.REFERRAL_REWARD_CENTS) and is paid at once, with no
+other condition, when a brand-new account opens the app through the inviter's link (see services/referral.py).
+One referral per phone. The old 24-hour / 3-tournament rule is gone."""
 from __future__ import annotations
 
 import logging
@@ -18,7 +14,7 @@ from app import db
 from app.config import settings
 from app.deps import rate_limit_user
 from app.core import money
-from app.services import appconfig, notifications, wallet
+from app.services import appconfig, notifications, wallet  # noqa: F401
 
 log = logging.getLogger("game_arena.referrals")
 router = APIRouter(prefix="/api/v1/referrals", tags=["referrals"])
@@ -57,65 +53,40 @@ def _game_actions(fs, uid: int) -> int:
     return total
 
 
-def _refresh(uid: int) -> dict:
-    from firebase_admin import firestore
-
+def _list(uid: int) -> dict:
+    """Read-only list of the people this player invited. The reward is paid at once when the friend first opens the app."""
     fs = db.get_db()
-    docs = list(fs.collection(db.REFERRALS).where("referrer_id", "==", uid).limit(200).stream())
-    now = datetime.now(timezone.utc)
-    last_hour = sum(1 for d in docs if (c := d.to_dict().get("created_at")) and now - c < timedelta(hours=1))
-    burst = last_hour >= BURST_LIMIT
-    checks = 0
-    for d in docs:
-        r = d.to_dict()
-        if r["status"] != "pending" or checks >= MAX_CHECKS_PER_VIEW:
-            continue
-        checks += 1
-        u = fs.collection(db.USERS).document(d.id).get()
-        if not u.exists:
-            continue
-        user = u.to_dict()
-        status, flags = evaluate(created_at=user["created_at"], now=now,
-                                 bot_started=bool(user.get("bot_started")),
-                                 actions=_game_actions(fs, int(d.id)), burst=burst)
-        if flags != r.get("flags", []):
-            d.reference.update({"flags": flags})
-            r["flags"] = flags
-        if status == "qualified":
-            reward = appconfig.referral_reward_cents()
-            if reward > 0:
-                wallet.apply_tx(uid, "balance", reward, "referral", key=f"referral_{d.id}",
-                                ref_type="referral", ref_id=d.id)
-            d.reference.update({"status": "qualified", "reward_cents": reward,
-                                "qualified_at": firestore.SERVER_TIMESTAMP})
-            r.update({"status": "qualified", "reward_cents": reward})
-            if reward > 0:
-                notifications.notify(
-                    uid, "bonus", "রেফারেল পুরস্কার", "Referral reward",
-                    f"আপনার আমন্ত্রিত বন্ধু সক্রিয় হয়েছে। আপনি {money.format_usd(reward)} পেয়েছেন।",
-                    f"Your invited friend is now active. You earned {money.format_usd(reward)}.")
+    docs = list(fs.collection(db.REFERRALS).where("referrer_id", "==", uid).limit(500).stream())
+    docs.sort(key=lambda d: d.to_dict().get("created_at") or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
     rows = []
     for d in docs:
         r = d.to_dict()
         rows.append({"name": r.get("display", "Player"), "status": r["status"],
                      "reward_cents": r.get("reward_cents", 0),
-                     "under_review": bool(r.get("flags")),
+                     "under_review": False,
                      "joined_at": r["created_at"].isoformat() if r.get("created_at") else None})
-    return {"items": rows, "qualified": sum(1 for x in rows if x["status"] == "qualified"),
-            "pending": sum(1 for x in rows if x["status"] == "pending")}
+    return {"items": rows[:100], "qualified": sum(1 for x in rows if x["status"] == "qualified"),
+            "pending": sum(1 for x in rows if x["status"] == "pending"),
+            "rejected": sum(1 for x in rows if x["status"] == "rejected"),
+            "earned_cents": sum(int(x["reward_cents"]) for x in rows)}
 
 
 @router.get("")
-async def dashboard(user: dict = Depends(rate_limit_user("referral_view", 6, 60))):
-    data = await run_in_threadpool(_refresh, user["uid"])
+async def dashboard(user: dict = Depends(rate_limit_user("referral_view", 20, 60))):
+    data = await run_in_threadpool(_list, user["uid"])
+    reward = money.REFERRAL_REWARD_CENTS
+    each_bn = f"{money.format_usd(reward)} (≈ ৳{money.cents_to_bdt(reward):.2f})"
     return {
         "code": user["referral_code"], "link": referral_link(user["referral_code"]),
-        "reward_cents_each": appconfig.referral_reward_cents(), "total_invited": len(data["items"]),
-        "qualified": data["qualified"], "pending": data["pending"], "items": data["items"],
+        "reward_cents_each": reward, "total_invited": len(data["items"]),
+        "qualified": data["qualified"], "pending": data["pending"], "rejected": data["rejected"],
+        "earned_cents": data["earned_cents"], "items": data["items"],
         "rules": {
-            "bn": f"আপনার বন্ধু অ্যাকাউন্ট খোলার ২৪ ঘণ্টা পরে অন্তত {MIN_GAME_ACTIONS}টি টুর্নামেন্টে যোগ দিলে রেফারেল সফল হয়। "
-                  "একই ব্যক্তির একাধিক অ্যাকাউন্ট বা নকল আমন্ত্রণে কিছু দেওয়া হবে না।",
-            "en": f"A referral counts when your friend's account is 24 hours old and has joined at least {MIN_GAME_ACTIONS} "
-                  "tournaments. Duplicate accounts or fake invitations earn nothing.",
+            "bn": f"আপনার লিংক থেকে নতুন বন্ধু প্রথমবার অ্যাপ খুললেই আপনি পাবেন {each_bn}, কোনো শর্ত নেই। "
+                  "একটি ফোনে একবারই রেফার করা যায়: একই ফোনে আবার নতুন অ্যাকাউন্ট খুললে কিছু মিলবে না। "
+                  "বন্ধু আগে থেকে অ্যাপ ব্যবহার করে থাকলে রেফার হবে না।",
+            "en": f"When a new friend opens the app for the first time through your link you get {money.format_usd(reward)}, no conditions. "
+                  "Only one referral per phone: a new account on the same phone earns nothing. "
+                  "Friends who already used the app cannot be referred.",
         },
-               }
+             }
