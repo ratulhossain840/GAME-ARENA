@@ -24,6 +24,7 @@ PROOF_HASHES = "proof_hashes"       # doc id = sha256 of the screenshot (duplica
 MATCH_PROOFS = "match_proofs"
 REWARDS = "rewards"
 REFERRALS = "referrals"
+DEVICES = "devices"                 # doc id = hash of the phone's random id; first account that used it
 SUPPORT_TICKETS = "support_tickets"
 SUPPORT_MESSAGES = "support_messages"
 NOTIFICATIONS = "notifications"
