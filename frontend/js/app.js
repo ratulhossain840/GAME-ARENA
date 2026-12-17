@@ -7,6 +7,15 @@
 
   var t = I18N.t;
   var tg = window.Telegram && window.Telegram.WebApp;
+  function avatar(u) {            // Telegram profile photo, or the first letter of the name
+    u = u || {};
+    var first = (u.first_name || u.username || "?").trim().charAt(0).toUpperCase();
+    var ph = h("div", { class: "avatar avatar--ph", text: first });
+    if (!u.photo_url) { return ph; }
+    var img = h("img", { class: "avatar", src: u.photo_url, alt: "", width: "64", height: "64", referrerpolicy: "no-referrer" });
+    img.addEventListener("error", function () { img.replaceWith(ph); });
+    return img;
+  }
   var state = { user: null, balances: null, notice: null, unread: 0 };
   var views = {};
   var current = null;
@@ -283,7 +292,8 @@
     var balB = h("div", { class: "wallet-card__bdt", text: "≈ " + bdt(bal) });
     var unreadText = h("span", { id: "homeUnread", text: state.unread > 0 ? t("home.unread", { n: I18N.num(state.unread) }) : t("home.noUnread") });
     root.replaceChildren(
-      h("div", { class: "hello", text: t("home.hello", { name: state.user ? state.user.first_name || "Player" : "" }) }),
+      h("div", { class: "profile-head" }, [avatar(state.user), h("div", {}, [h("b", { text: t("home.hello", { name: state.user ? state.user.first_name || "Player" : "" }) }),
+        h("span", { text: (state.user && state.user.player_id) ? state.user.player_id : "" })])]),
       h("div", { class: "card wallet-card" }, [
         h("div", { class: "bal__l", text: t("home.balance") }), balV, balB,
         h("div", { class: "row" }, [
@@ -342,7 +352,7 @@
       if (tg) {
         tg.ready();
         tg.expand();
-        try { tg.setHeaderColor("#0b0506"); tg.setBackgroundColor("#0b0506"); } catch (e) { /* older clients */ }
+        try { tg.setHeaderColor("#050203"); tg.setBackgroundColor("#050203"); } catch (e) { /* older clients */ }
         if (tg.BackButton) { tg.BackButton.onClick(function () { history.length > 1 ? history.back() : go("home"); }); }
       }
       var ok = await login();
@@ -369,7 +379,7 @@
   }
 
   window.GA = {
-    h: h, icon: icon, toast: toast, field: field, copy: copy, badge: badge, asciiDigits: asciiDigits, setBusy: setBusy, usd: usd, bdt: bdt, dt: dt, pick: pick, errorText: errorText, haptic: haptic, go: go, state: state,
+    h: h, icon: icon, toast: toast, field: field, copy: copy, badge: badge, avatar: avatar, asciiDigits: asciiDigits, setBusy: setBusy, usd: usd, bdt: bdt, dt: dt, pick: pick, errorText: errorText, haptic: haptic, go: go, state: state,
     register: function (name, fn) { views[name] = fn; if (document.getElementById("view") && route().name === name) { render(); } }
   };
   views.home = homeView;
