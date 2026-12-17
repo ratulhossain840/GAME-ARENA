@@ -1,3 +1,4 @@
+# tests/test_core.py
 import hashlib
 import hmac
 import json
@@ -49,3 +50,13 @@ def test_missing_and_garbage():
     for bad in ["", "hash=abc", "user=%7B%7D", "a" * 5000]:
         with pytest.raises(InitDataError):
             validate_init_data(bad, TOKEN)
+
+
+# ───────────── keep-alive ─────────────
+def test_keepalive_interval_is_clamped(monkeypatch):
+    from app import keepalive
+    for raw, want in (("300", 300), ("5", 60), ("99999", 600), ("abc", 300)):
+        monkeypatch.setenv("KEEPALIVE_SECONDS", raw)
+        assert keepalive.interval_seconds() == want
+    monkeypatch.delenv("KEEPALIVE_SECONDS")
+    assert keepalive.interval_seconds() == 300
