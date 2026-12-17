@@ -60,3 +60,16 @@ def test_keepalive_interval_is_clamped(monkeypatch):
         assert keepalive.interval_seconds() == want
     monkeypatch.delenv("KEEPALIVE_SECONDS")
     assert keepalive.interval_seconds() == 300
+
+
+def test_keepalive_targets_use_render_url_and_https_only(monkeypatch):
+    from types import SimpleNamespace
+    from app import keepalive
+    monkeypatch.setattr(keepalive, "settings", SimpleNamespace(webapp_url="https://a.onrender.com"))
+    monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://b.onrender.com/")
+    assert keepalive.targets() == ["https://b.onrender.com/healthz", "https://a.onrender.com/healthz"]
+    monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://a.onrender.com")
+    assert keepalive.targets() == ["https://a.onrender.com/healthz"]
+    monkeypatch.setattr(keepalive, "settings", SimpleNamespace(webapp_url="http://x"))
+    monkeypatch.delenv("RENDER_EXTERNAL_URL")
+    assert keepalive.targets() == [] and keepalive.enabled() is False
