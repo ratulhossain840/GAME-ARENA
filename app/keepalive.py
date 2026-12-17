@@ -30,35 +30,53 @@ def interval_seconds() -> int:
     return max(MIN_SECONDS, min(MAX_SECONDS, v))
 
 
+def targets() -> list[str]:
+    """Public addresses to call. Render sets RENDER_EXTERNAL_URL itself, so it is used even when WEBAPP_URL differs."""
+    urls = []
+    for base in (os.environ.get("RENDER_EXTERNAL_URL", ""), settings.webapp_url):
+        base = base.strip().rstrip("/")
+        if base.startswith("https://") and f"{base}/healthz" not in urls:
+            urls.append(f"{base}/healthz")
+    return urls
+
+
 def enabled() -> bool:
     off = os.environ.get("KEEPALIVE", "on").strip().lower() in ("off", "0", "false", "no")
-    return (not off) and settings.webapp_url.startswith("https://")
+    return (not off) and bool(targets())
 
 
 async def run() -> None:
+    import time
+
     import httpx
 
-    url = f"{settings.webapp_url}/healthz"
+    urls = targets()
     every = interval_seconds()
-    log.info("Keep-alive on: calling %s every %s seconds", url, every)
+    log.info("KEEPALIVE ON: calling %s every %s seconds (first call in 30 s)", ", ".join(urls), every)
     fails = 0
-    async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers={"User-Agent": "game-arena-keepalive"}) as client:
+    wait = 30
+    async with httpx.AsyncClient(timeout=25, follow_redirects=True, headers={"User-Agent": "game-arena-keepalive"}) as client:
         while True:
-            await asyncio.sleep(every)
-            try:
-                r = await client.get(url)
-                if r.status_code >= 500:
-                    raise RuntimeError(f"status {r.status_code}")
-                if fails:
-                    log.info("Keep-alive recovered after %s failed calls", fails)
-                fails = 0
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:                              # noqa: BLE001
-                fails += 1
-                if fails in (1, 5) or fails % 50 == 0:
-                    log.warning("Keep-alive call failed (%s): %s", fails, type(exc).__name__)
+            await asyncio.sleep(wait)
+            wait = every
+            for url in urls:
+                t0 = time.monotonic()
+                try:
+                    r = await client.get(url)
+                    ms = int((time.monotonic() - t0) * 1000)
+                    if r.status_code >= 500:
+                        raise RuntimeError(f"status {r.status_code}")
+                    log.info("KEEPALIVE ping ok: %s -> %s in %s ms", url, r.status_code, ms)
+                    fails = 0
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:                          # noqa: BLE001
+                    fails += 1
+                    log.warning("KEEPALIVE ping FAILED (%s in a row): %s %s", fails, url, type(exc).__name__)
 
 
 def start() -> "asyncio.Task | None":
-    return asyncio.create_task(run(), name="keepalive") if enabled() else None
+    if not enabled():
+        log.warning("KEEPALIVE is off: no https WEBAPP_URL / RENDER_EXTERNAL_URL, or KEEPALIVE=off")
+        return None
+    return asyncio.create_task(run(), name="keepalive")
