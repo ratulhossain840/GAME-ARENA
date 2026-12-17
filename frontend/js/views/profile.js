@@ -29,6 +29,7 @@
         I18N.setLang(l); location.reload(); } });
     }));
     root.replaceChildren(h("h1", { class: "hello", text: t("p.title") }),
+      h("div", { class: "profile-head" }, [GA.avatar(u), h("div", {}, [h("b", { text: u.first_name || "" }), h("span", { text: u.username ? "@" + u.username : "" })])]),
       h("div", { class: "card" }, [h("div", { class: "kv" }, [t("p.id"), u.player_id || "", t("p.name"), u.first_name || "", t("p.username"), u.username ? "@" + u.username : "—"]),
         GA.field(t("p.lang"), h("div", {}, [langRow]))]),
       prefsBox);
