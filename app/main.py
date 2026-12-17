@@ -12,6 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app import keepalive
 from app.config import settings
 from app.routers import (auth, notifications, payments, proofs, referrals, staff_auth, staff_ops, staff_payments, staff_players,
                          staff_support, support, tournaments, wallet)
@@ -47,7 +48,10 @@ async def lifespan(_: FastAPI):
                 logging.getLogger("game_arena").warning("First management account created. Delete BOOTSTRAP_ADMIN_* from the environment now.")
         except Exception as e:                                   # noqa: BLE001
             logging.getLogger("game_arena").error("Bootstrap account failed: %s", getattr(e, "code", type(e).__name__))
+    keep = keepalive.start()
     yield
+    if keep:
+        keep.cancel()
     if have_db:
         await tg_bot.stop()
 
