@@ -334,7 +334,32 @@ def create_tournament(staff_id: str, data: dict) -> str:
         "joined_count": 0, "max_rooms": int(data.get("max_rooms", 25)), "reminder_sent": False,
         "created_by": staff_id, "created_at": firestore.SERVER_TIMESTAMP})
     _cache.clear()
+    _announce_new(tid, data)
     return tid
+
+
+def _announce_new(tid: str, data: dict) -> None:
+    """Tells every player (app + bot) about the new tournament and queues a channel post. Never raises."""
+    import threading
+
+    from app.services import channel
+
+    try:
+        t = {"title_bn": data["title_bn"], "title_en": data["title_en"], "starts_at": data["starts_at"],
+             "player_count": data["player_count"], "entry_cents": int(data.get("entry_cents", 0)),
+             "prize_cents": int(data.get("prize_cents", 0)), "kill_cents": int(data.get("kill_cents", 0)),
+             "booyah_cents": int(data.get("booyah_cents", 0))}
+        det = channel.tournament_details(t)
+        bn = (f"{t['title_bn']}\n\n" + "\n".join(det["bn"]) +
+              "\n\n🔐 রুম আইডি ও পাসওয়ার্ড ম্যাচ শুরুর ১৫ মিনিট আগে অ্যাপে দেখা যাবে। অ্যাপ খুলে জয়েন করুন।")
+        en = (f"{t['title_en']}\n\n" + "\n".join(det["en"]) +
+              "\n\n🔐 Room ID and password appear in the app 15 minutes before the start. Open the app to join.")
+        threading.Thread(target=notifications.broadcast, daemon=True, name=f"announce-{tid}",
+                         args=("tournament", "🔥 নতুন টুর্নামেন্ট!", "🔥 New tournament!", bn, en),
+                         kwargs={"link": f"/tournaments/{tid}"}).start()
+        channel.enqueue(f"tour_new_{tid}", channel.new_tournament_post(t))
+    except Exception:                                            # noqa: BLE001
+        log.exception("Could not announce tournament %s", tid)
 
 
 def set_room_credentials(room_code: str, room_id: str, room_password: str) -> None:
@@ -389,6 +414,12 @@ def set_status(tid: str, new_status: str) -> None:
     ref.update({"status": new_status, **({"completed_at": datetime.now(timezone.utc)} if new_status == "completed" else {})})
     _cache.clear()
     if new_status == "live":
+        try:
+            from app.services import channel
+
+            channel.enqueue(f"live_{tid}", channel.match_live_post(t, int(t.get("joined_count", 0))))
+        except Exception:                                      # noqa: BLE001
+            log.exception("Channel post for %s failed", tid)
         _notify_participants(tid, "match", "ম্যাচ শুরু হয়েছে", "Match is live",
                              f"{t['title_bn']} শুরু হয়েছে। রুমের তথ্য অ্যাপে দেখুন।",
                              f"{t['title_en']} has started. Check the room details in the app.")
