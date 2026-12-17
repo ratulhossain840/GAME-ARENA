@@ -414,6 +414,14 @@ def mark_withdrawal_paid(wd_id: str, staff_id: str, payout_ref: str) -> dict:
         d["uid"], "wallet", "উইথড্র সম্পন্ন", "Withdrawal sent",
         f"আপনার {money.format_usd(d['cents'])} উইথড্র পাঠানো হয়েছে।",
         f"Your withdrawal of {money.format_usd(d['cents'])} has been sent.", link="/wallet")
+    try:
+        from app.services import channel
+
+        u = fs.collection(db.USERS).document(str(d["uid"])).get().to_dict() or {}
+        channel.enqueue(f"wd_{wd_id}", channel.withdraw_post(
+            u.get("first_name") or "Player", u.get("player_id") or "", int(d["cents"]), d.get("method", "")))
+    except Exception:                                            # noqa: BLE001
+        log.exception("Channel post for withdrawal %s failed", wd_id)
     return {"id": wd_id, "status": "paid"}
 
 
