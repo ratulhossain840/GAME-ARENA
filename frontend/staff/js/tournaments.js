@@ -17,7 +17,7 @@
         S.fill(list, r.items.length ? h("div", { class: "scroll" }, [h("table", {}, [h("tr", {}, ["ID", "Title", "Status", "Players", "Entry", "Prize", "Starts"].map(function (x) { return h("th", { text: x }); }))]
           .concat(r.items.map(function (t) {
             return h("tr", {}, [h("td", {}, [h("a", { href: "#/tournaments/" + t.id, text: t.id })]), h("td", { text: t.title_en }), h("td", {}, [S.badge(t.status)]),
-              h("td", { text: t.joined_count + "/" + t.player_count + " ×rooms" }), h("td", { text: S.usd(t.entry_cents) }), h("td", { text: S.usd(t.prize_cents) }), h("td", { text: S.dt(t.starts_at) })]);
+              h("td", { text: t.joined_count + "/" + t.player_count + " (প্রতি রুমে)" }), h("td", { text: S.usd(t.entry_cents) }), h("td", { text: S.usd(t.prize_cents) }), h("td", { text: S.dt(t.starts_at) })]);
           })))]) : h("div", { class: "hint", text: "No tournaments yet." }));
       } catch (e) { S.fill(list, h("div", { class: "card", text: S.err(e) })); }
     }
@@ -34,7 +34,7 @@
       var a = await S.ask({ title: F ? "ফ্রি শুক্রবার টুর্নামেন্ট" : "New tournament",
         text: F ? "জয়েন ফি ০, কিলের পুরস্কার নেই, শুধু বুইয়া জিতলে পুরস্কার। শুধু বুইয়া পুরস্কারের পরিমাণ ঠিক করে দিন।" : "সব টাকার অঙ্ক ডলারে লিখুন (১ ডলার = ১৩০ টাকা)।", fields: [
         { name: "title_bn", label: "Title (Bangla)", value: F ? "ফ্রি শুক্রবার টুর্নামেন্ট" : "", required: true }, { name: "title_en", label: "Title (English)", value: F ? "Free Friday Tournament" : "", required: true },
-        { name: "player_count", label: "Players per room (4, 10, 20 or 50)", value: F ? "50" : "10", required: true },
+        { name: "player_count", label: "প্রতি রুমে কত জন প্লেয়ার (২ থেকে ১০০, যত খুশি লিখুন)", value: F ? "50" : "10", required: true },
         { name: "entry_usd", label: "Entry fee $", value: F ? "0" : "1.00", required: true }, { name: "prize_usd", label: "Prize pool $", value: F ? "1.00" : "10.00", required: true },
         { name: "kill_usd", label: "Per-kill reward $", value: F ? "0" : "0.10", required: true }, { name: "booyah_usd", label: "Booyah reward $", value: F ? "1.00" : "1.00", required: true },
         { name: "starts", label: "Start time (Bangladesh time)", type: "datetime-local", value: F ? nextFriday8pm() : "", required: true },
