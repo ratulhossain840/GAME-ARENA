@@ -95,11 +95,25 @@
 
   S.view("audit", "Audit log", "audit.read", function (root) {
     var box = h("div");
-    S.fill(root, [h("h2", { text: "Audit log" }), box]);
+    var NAMES = { "staff.login": "লগইন করেছেন", "deposit.approve": "ডিপোজিট অ্যাপ্রুভ", "deposit.reject": "ডিপোজিট বাতিল", "withdrawal.paid": "উইথড্র পেইড করেছেন",
+      "withdrawal.reject": "উইথড্র বাতিল", "tournament.create": "টুর্নামেন্ট বানিয়েছেন", "tournament.status": "ম্যাচের অবস্থা বদলেছেন", "tournament.cancel": "টুর্নামেন্ট বাতিল",
+      "tournament.prices": "দাম/পুরস্কার বদলেছেন", "room.credentials": "রুম আইডি/পাসওয়ার্ড দিয়েছেন", "user.status": "প্লেয়ারের অবস্থা বদলেছেন", "system_settings": "সেটিংস বদলেছেন",
+      "players.lookup.refresh": "UID চেক করেছেন", "gameskinbo.settings": "GamesKinbo সেটিং বদলেছেন", "proof.review": "রেজাল্ট যাচাই করেছেন" };
+    function nice(d) {
+      var keys = Object.keys(d || {});
+      if (!keys.length) { return ""; }
+      return keys.map(function (k) { var v = d[k]; return k + ": " + (v !== null && typeof v === "object" ? JSON.stringify(v) : String(v)); }).join("\n");
+    }
+    S.fill(root, [h("h2", { text: "কাজের লগ" }), box]);
     S.get("/audit?limit=100").then(function (r) {
-      S.fill(box, h("div", { class: "scroll" }, [h("table", {}, [h("tr", {}, ["When", "Who", "Action", "Target", "Detail", "IP"].map(function (x) { return h("th", { text: x }); }))].concat(r.items.map(function (a) {
-        return h("tr", {}, [h("td", { text: S.dt(a.created_at) }), h("td", { text: a.staff_email || "—" }), h("td", { text: a.action }), h("td", { text: (a.target_type || "") + " " + (a.target_id || "") }), h("td", { class: "mono", text: JSON.stringify(a.detail || {}) }), h("td", { text: a.ip || "" })]);
-      })))]));
+      S.fill(box, r.items.length ? r.items.map(function (a) {
+        return h("div", { class: "card" }, [h("div", { class: "logrow" }, [
+          h("b", { text: NAMES[a.action] || a.action }),
+          h("span", { class: "hint", text: S.dt(a.created_at) + " · " + (a.staff_email || "—") }),
+          (a.target_type || a.target_id) ? h("span", { class: "hint", text: "বিষয়: " + (a.target_type || "") + " " + (a.target_id || "") }) : null,
+          nice(a.detail) ? h("span", { class: "hint mono", style: "white-space:pre-wrap", text: nice(a.detail) }) : null,
+          a.ip ? h("span", { class: "hint", text: "IP: " + a.ip }) : null])]);
+      }) : h("div", { class: "hint", text: "কিছু নেই।" }));
     }).catch(function (e) { S.fill(box, h("div", { class: "card", text: S.err(e) })); });
   });
 
