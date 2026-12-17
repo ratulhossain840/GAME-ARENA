@@ -207,5 +207,10 @@ def test_proof_window_is_20_minutes_after_match_finished():
 
 
 def test_free_friday_style_tournament_and_50_players_allowed():
-    assert 50 in T.PLAYER_COUNTS
+    assert T.MIN_PLAYERS <= 50 <= T.MAX_PLAYERS and T.MIN_PLAYERS <= 12 <= T.MAX_PLAYERS    # any number, typed by the team
     assert T.REVEAL_MINUTES_BEFORE == 15 and T.PROOF_WINDOW_MINUTES == 20
+
+
+def test_proof_allowed_when_team_marked_live_before_start_time():
+    """The team may press LIVE early; players must still be able to send proof then."""
+    proofs.plan_submit(**ctx(tournament={"status": "live", "starts_at": NOW + timedelta(minutes=10)}))
