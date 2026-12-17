@@ -103,7 +103,7 @@ async def unhandled_error_handler(request: Request, exc: Exception):
     return JSONResponse({"detail": "server_error"}, status_code=500)
 
 
-@app.get("/healthz", include_in_schema=False)
+@app.api_route("/healthz", methods=["GET", "HEAD"], include_in_schema=False)   # outside monitors often use HEAD
 def healthz():
     return {"status": "ok"}
 
