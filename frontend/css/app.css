@@ -313,3 +313,9 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 8px 14px
 .boot__bar i { width: 100%; transform-origin: left; background: linear-gradient(90deg, #b6000f, #ff1f1f, #ffc107); animation: fillbar 1.7s ease-out both; }
 @keyframes fillbar { from { transform: scaleX(.04); } to { transform: scaleX(1); } }
 .boot__text { color: #fff; font-weight: 600; }
+
+.share-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.share-btn { min-height: 46px; width: 100%; }
+.share-grid .share-btn:last-child { grid-column: 1 / -1; }
+.ref-reward { font-size: 26px; font-weight: 800; color: var(--blue); margin: 2px 0 6px; }
+.mono-wrap { overflow-wrap: anywhere; word-break: break-all; font-size: 13px; }
