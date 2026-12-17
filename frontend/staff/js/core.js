@@ -29,7 +29,20 @@
     });
     return el;
   }
-  function fill(el, list) { el.replaceChildren.apply(el, [].concat(list).filter(function (x) { return x !== null && x !== undefined && x !== false; })); }
+  function stack(el) {          // phone-friendly tables: every row becomes a small card with labels
+    var tables = el.querySelectorAll ? el.querySelectorAll("table") : [];
+    Array.prototype.forEach.call(tables, function (t) {
+      var heads = Array.prototype.map.call(t.querySelectorAll("th"), function (th) { return th.textContent; });
+      t.classList.add("stack");
+      Array.prototype.forEach.call(t.querySelectorAll("tr"), function (tr) {
+        Array.prototype.forEach.call(tr.querySelectorAll("td"), function (td, i) { td.setAttribute("data-label", heads[i] || ""); });
+      });
+    });
+  }
+  function fill(el, list) {
+    el.replaceChildren.apply(el, [].concat(list).filter(function (x) { return x !== null && x !== undefined && x !== false; }));
+    stack(el);
+  }
   function usd(c) {
     c = Number(c) || 0; var n = c < 0; c = Math.abs(c);
     return (n ? "-" : "") + "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -37,7 +50,7 @@
   function bdt(c) { return "৳" + (((Number(c) || 0) * 13) / 10).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function usdInput(c) { return ((Number(c) || 0) / 100).toFixed(2); }
   function dt(iso) { if (!iso) { return "—"; } try { return new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }); } catch (e) { return iso; } }
-  function badge(status, label) { return h("span", { class: "badge b-" + status, text: label || status }); }
+  function badge(status, label) { return h("span", { class: "badge b-" + status, text: tr(label || status) }); }
   function field(label, input, hint) {
     var id = "f" + Math.random().toString(36).slice(2, 8); input.id = id;
     return h("div", { class: "field" }, [h("label", { for: id, text: label }), input, hint ? h("div", { class: "hint", text: hint }) : null]);
