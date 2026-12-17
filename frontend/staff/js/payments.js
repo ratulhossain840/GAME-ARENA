@@ -121,11 +121,11 @@
         } });
         S.fill(root.querySelector("#rules"), h("div", { class: "card" }, [h("p", { class: "hint", text: "প্রতি লাইনে একটি নিয়ম লিখুন। এগুলো প্রতিটি টুর্নামেন্টের পেজে এবং জয়েন করার সময় প্লেয়ারদের দেখানো হয়। (বোমা মারা যাবে না, AWM চলবে না ইত্যাদি।)" }),
           S.field("নিয়ম (বাংলায়)", rb), S.field("Rules (English)", re_), h("div", { style: "margin-top:10px" }, [rsave])]));
-        var sb = h("input", { value: S.usdInput(a.signup_bonus_cents) }), rr = h("input", { value: S.usdInput(a.referral_reward_cents) });
+        var sb = h("input", { value: S.usdInput(a.signup_bonus_cents) });
         var b = h("button", { class: "btn", type: "button", text: "Save bonuses", onclick: function () {
-          S.act(b, function () { return S.post("/app-settings", { signup_bonus_usd: sb.value, referral_reward_usd: rr.value }); }, "Saved", function () { b.disabled = false; });
+          S.act(b, function () { return S.post("/app-settings", { signup_bonus_usd: sb.value }); }, "Saved", function () { b.disabled = false; });
         } });
-        S.fill(root.querySelector("#bonus"), h("div", { class: "card" }, [S.field("Signup bonus $", sb), S.field("Referral reward $", rr), h("div", { style: "margin-top:10px" }, [b])]));
+        S.fill(root.querySelector("#bonus"), h("div", { class: "card" }, [S.field("Signup bonus $", sb), h("p", { class: "hint", text: "রেফারেল পুরস্কার কোডে ফিক্সড: প্রতি রেফারে $0.04 (≈ ৳5.20)।" }), h("div", { style: "margin-top:10px" }, [b])]));
       } catch (e) { S.fill(root.querySelector("#bonus"), h("div", { class: "hint", text: S.err(e) })); }
     })();
   });
