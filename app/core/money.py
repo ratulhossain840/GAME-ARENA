@@ -48,6 +48,10 @@ def cents_to_bdt(cents: int) -> Decimal:
     return (Decimal(int(cents)) * BDT_PER_USD / 100).quantize(Decimal("0.01"))
 
 
+# Fixed referral reward. 5 BDT is 3.846 cents, which cannot be stored, so it is 4 cents ($0.04 = 5.20 BDT).
+REFERRAL_REWARD_CENTS = 4
+
+
 def format_usd(cents: int) -> str:
     c = int(cents)
     sign = "-" if c < 0 else ""
