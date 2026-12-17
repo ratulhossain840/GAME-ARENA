@@ -214,3 +214,30 @@ def test_free_friday_style_tournament_and_50_players_allowed():
 def test_proof_allowed_when_team_marked_live_before_start_time():
     """The team may press LIVE early; players must still be able to send proof then."""
     proofs.plan_submit(**ctx(tournament={"status": "live", "starts_at": NOW + timedelta(minutes=10)}))
+
+
+# ───────────── channel / notice texts ─────────────
+def test_new_tournament_post_has_date_time_fee_prize_and_escapes_html():
+    from app.services import channel as C
+    t = {"title_bn": "ফ্রি <b>ম্যাচ</b>", "title_en": "x", "starts_at": datetime(2026, 12, 18, 14, 30, tzinfo=timezone.utc),
+         "player_count": 50, "entry_cents": 0, "prize_cents": 0, "kill_cents": 0, "booyah_cents": 100}
+    txt = C.new_tournament_post(t)
+    assert "&lt;b&gt;" in txt and "<b>ম্যাচ</b>" not in txt            # staff text cannot inject markup
+    assert "শুক্রবার" in txt and "রাত ৮:৩০" in txt                   # 14:30 UTC = 20:30 in Bangladesh
+    assert "ফ্রি" in txt and "শুধু বুইয়ায়" in txt and "১৫ মিনিট" in txt
+
+
+def test_winner_and_withdraw_posts_show_no_private_data():
+    from app.services import channel as C
+    t = {"title_bn": "ম্যাচ"}
+    w = C.winner_post(t, "Ratul", 100, 7, 3500)
+    assert "Ratul" in w and "$1.00" in w and "৭" in w and "$35.00" in w
+    p = C.withdraw_post("Ratul", "GA100001", 538, "bkash")
+    assert "GA100001" in p and "$5.38" in p and "bKash" in p
+
+
+def test_channel_enqueue_does_nothing_without_channel_id(monkeypatch):
+    from app.services import channel as C
+    from types import SimpleNamespace
+    monkeypatch.setattr(C, "settings", SimpleNamespace(channel_id=""))
+    assert C.enqueue("k", "text") is False
