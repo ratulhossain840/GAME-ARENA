@@ -42,7 +42,7 @@ def plan_submit(*, result_type: str, kills, match: dict | None, tournament: dict
         raise ProofError("match_not_found", 404)
     if player is None or player.get("match_code") != match["match_code"] or player.get("status") != "registered":
         raise ProofError("not_a_participant", 403)            # same answer whatever the reason
-    if tournament["status"] not in ("live", "completed") or now < tournament["starts_at"]:
+    if tournament["status"] not in ("live", "completed"):
         raise ProofError("match_not_started", 409)
     done = tournament.get("completed_at")
     deadline = (done + timedelta(minutes=PROOF_WINDOW_MINUTES)) if done else tournament["starts_at"] + timedelta(hours=SUBMIT_WINDOW_HOURS)
