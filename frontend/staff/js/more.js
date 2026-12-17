@@ -26,13 +26,14 @@
     var aud = h("select"), pid = h("input", { placeholder: "GA123456" }), cat = h("select");
     [["all", "All players"], ["user", "One player"]].forEach(function (o) { aud.appendChild(h("option", { value: o[0], text: o[1] })); });
     [["announcement", "Announcement"], ["bonus", "Bonus"]].forEach(function (o) { cat.appendChild(h("option", { value: o[0], text: o[1] })); });
+    var chCk = h("input", { type: "checkbox", id: "chCk" });
     var f = { tb: h("input"), te: h("input"), bb: h("textarea"), be: h("textarea") }, status = h("div", { class: "hint" });
     var send = h("button", { class: "btn", type: "button", text: "Send", onclick: async function () {
       var a = await S.ask({ title: "Send notification", text: aud.value === "all" ? "This goes to ALL players." : "Sends to " + pid.value, ok: "Send", danger: aud.value === "all" });
       if (!a) { return; }
       send.disabled = true;
       try {
-        var body = { audience: aud.value, category: cat.value, title_bn: f.tb.value, title_en: f.te.value, body_bn: f.bb.value, body_en: f.be.value };
+        var body = { audience: aud.value, category: cat.value, title_bn: f.tb.value, title_en: f.te.value, body_bn: f.bb.value, body_en: f.be.value, channel: chCk.checked && aud.value === "all" };
         if (aud.value === "user") { body.player_id = pid.value.trim().toUpperCase(); }
         var r = await S.post("/notify", body);
         if (r.job_id) {
@@ -43,7 +44,9 @@
       } catch (e) { S.toast(S.err(e), "error"); send.disabled = false; }
     } });
     S.fill(root, [h("h2", { text: "Send notification" }), h("div", { class: "card" }, [S.field("To", aud), S.field("Player ID (if one player)", pid), S.field("Type", cat),
-      S.field("Title (Bangla)", f.tb), S.field("Title (English)", f.te), S.field("Message (Bangla)", f.bb), S.field("Message (English)", f.be), h("div", { style: "margin-top:12px" }, [send]), status])]);
+      S.field("Title (Bangla)", f.tb), S.field("Title (English)", f.te), S.field("Message (Bangla)", f.bb), S.field("Message (English)", f.be),
+      h("div", { class: "check row", style: "margin-top:10px" }, [chCk, h("label", { for: "chCk", text: "টেলিগ্রাম চ্যানেলেও পোস্ট করুন (শুধু সব প্লেয়ারকে পাঠালে, বাংলা লেখাটা যাবে)" })]),
+      h("div", { style: "margin-top:12px" }, [send]), status])]);
   });
 
   S.view("referrals", "Referrals", "referrals.manage", function (root) {
