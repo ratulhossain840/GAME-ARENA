@@ -215,7 +215,25 @@ def review(proof_id: str, staff_id: str, decision: str, reason: str | None = Non
         credited_now = True
     if (decision == "approve" and (fresh or credited_now)) or (decision == "reject" and fresh):
         _notify_decision(p, decision)             # exactly once, even if staff click twice
+        if decision == "approve":
+            _post_winner(proof_id, p)
     return {"id": proof_id, "status": p["status"], "reward_cents": p.get("reward_cents", 0)}
+
+
+def _post_winner(proof_id: str, p: dict) -> None:
+    """Channel post for a verified Booyah. Name, entry fee, kills and reward only; never private data."""
+    try:
+        from app.services import channel
+
+        if not p.get("booyah"):
+            return
+        fs = db.get_db()
+        t = fs.collection(db.TOURNAMENTS).document(p["tournament_id"]).get().to_dict() or {}
+        pl = fs.collection(db.TOURNAMENT_PLAYERS).document(f"{p['tournament_id']}__{p['uid']}").get().to_dict() or {}
+        channel.enqueue(f"win_{proof_id}", channel.winner_post(
+            t, pl.get("ff_name") or "Player", int(pl.get("entry_paid", 0)), int(p.get("kills", 0)), int(p.get("reward_cents", 0))))
+    except Exception:                                            # noqa: BLE001
+        log.exception("Winner post failed for %s", proof_id)
 
 
 def _credit_reward(pref, proof_id: str, p: dict) -> None:
