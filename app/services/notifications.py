@@ -86,6 +86,33 @@ def notify(uid: int, category: str, title_bn: str, title_en: str, body_bn: str, 
     return ref.id
 
 
+def broadcast(category: str, title_bn: str, title_en: str, body_bn: str, body_en: str,
+              link: str | None = None, limit: int = 2000) -> int:
+    """Sends one notice to every active player (in-app + Telegram). Runs in a background thread."""
+    fs = db.get_db()
+    done, last = 0, None
+    try:
+        while done < limit:
+            q = fs.collection(db.USERS).where("status", "==", "active").limit(200)
+            if last is not None:
+                q = q.start_after(last)
+            snaps = list(q.stream())
+            if not snaps:
+                break
+            for s in snaps:
+                if done >= limit:
+                    break
+                try:
+                    notify(int(s.id), category, title_bn, title_en, body_bn, body_en, link=link, user=s.to_dict())
+                    done += 1
+                except Exception:                                  # noqa: BLE001
+                    log.exception("Broadcast: could not notify %s", s.id)
+            last = snaps[-1]
+    except Exception:                                              # noqa: BLE001
+        log.exception("Broadcast failed after %s players", done)
+    return done
+
+
 def list_for_user(uid: int, limit: int = 30, unread_only: bool = False) -> list[dict]:
     from google.cloud.firestore import Query
 
