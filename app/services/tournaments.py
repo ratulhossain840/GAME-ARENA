@@ -31,7 +31,7 @@ from app.services import notifications, wallet
 
 log = logging.getLogger("game_arena.tournaments")
 
-PLAYER_COUNTS = (4, 10, 20, 50)
+MIN_PLAYERS, MAX_PLAYERS = 2, 100          # the team types any number per room
 FF_UID_RE = re.compile(r"^[0-9]{6,14}$")     # ASCII only: \d would also match Bengali digits
 _BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 _NAME_BAD = re.compile(r"[\x00-\x1f\x7f<>]")
@@ -319,7 +319,8 @@ def room_for_user(uid: int, tid: str) -> dict:
 def create_tournament(staff_id: str, data: dict) -> str:
     from firebase_admin import firestore
 
-    if data["player_count"] not in PLAYER_COUNTS:
+    pc = data["player_count"]
+    if isinstance(pc, bool) or not isinstance(pc, int) or not MIN_PLAYERS <= pc <= MAX_PLAYERS:
         raise TournamentError("invalid_player_count")
     if data["starts_at"] <= datetime.now(timezone.utc) + timedelta(minutes=5):
         raise TournamentError("start_time_too_soon")
