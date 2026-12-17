@@ -241,3 +241,26 @@ def test_channel_enqueue_does_nothing_without_channel_id(monkeypatch):
     from types import SimpleNamespace
     monkeypatch.setattr(C, "settings", SimpleNamespace(channel_id=""))
     assert C.enqueue("k", "text") is False
+
+
+# ───────────── instant referral (fixed reward, one phone one referral) ─────────────
+def test_referral_reward_is_fixed_four_cents():
+    from app.core import money
+    from app.services import appconfig
+    assert money.REFERRAL_REWARD_CENTS == 4 and appconfig.referral_reward_cents() == 4
+
+
+def test_referral_decision_rules():
+    from app.services import referral as R
+    assert R.decide(has_referrer=False, device_ok=True) == ("none", [])
+    assert R.decide(has_referrer=True, device_ok=True) == ("qualified", [])
+    assert R.decide(has_referrer=True, device_ok=False) == ("rejected", ["same_device"])
+    assert R.decide(has_referrer=True, device_ok=None) == ("rejected", ["no_device_id"])
+
+
+def test_device_hash_accepts_only_wellformed_ids():
+    from app.services import referral as R
+    good = "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+    assert R.device_hash(good) and R.device_hash(good) == R.device_hash(good) and good not in R.device_hash(good)
+    for bad in (None, "", "short", "x" * 70, "has space in it 1234567", "<script>alert(1)</script>"):
+        assert R.device_hash(bad) is None
