@@ -343,6 +343,7 @@ class NotifyIn(BaseModel):
     title_en: str = Field(min_length=2, max_length=100)
     body_bn: str = Field(min_length=2, max_length=1500)
     body_en: str = Field(min_length=2, max_length=1500)
+    channel: bool = False          # also post it to the public Telegram channel
 
 
 _jobs: dict[str, dict] = {}
@@ -388,6 +389,9 @@ async def notify(body: NotifyIn, request: Request, staff: dict = Depends(require
                                 p["title_en"], p["body_bn"], p["body_en"])
         return {"sent_to": 1}
     job_id = uuid.uuid4().hex[:12]
+    if body.channel:
+        from app.services import channel
+        channel.enqueue(f"ann_{job_id}", channel.announcement_post(p["title_bn"], p["body_bn"]))
     _jobs[job_id] = {"state": "running", "done": 0, "limit": MAX_BROADCAST}
     threading.Thread(target=_broadcast, args=(job_id, p), daemon=True).start()
     return {"job_id": job_id, "limit": MAX_BROADCAST}
