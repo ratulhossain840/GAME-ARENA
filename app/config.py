@@ -17,6 +17,7 @@ def _int(name: str, default: int) -> int:
 class Settings:
     bot_token: str
     bot_username: str
+    channel_id: str                  # public channel for automatic posts, e.g. @mychannel (optional)
     webapp_url: str
     jwt_secret: str
     firebase_credentials_json: str   # full service-account JSON as a string (Render env var)
@@ -35,6 +36,7 @@ class Settings:
         return Settings(
             bot_token=os.environ.get("BOT_TOKEN", ""),
             bot_username=os.environ.get("BOT_USERNAME", ""),
+            channel_id=os.environ.get("CHANNEL_ID", "").strip(),
             webapp_url=os.environ.get("WEBAPP_URL", "").rstrip("/"),
             jwt_secret=os.environ.get("JWT_SECRET", ""),
             firebase_credentials_json=os.environ.get("FIREBASE_CREDENTIALS_JSON", ""),
