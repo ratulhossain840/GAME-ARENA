@@ -60,6 +60,12 @@
     "Players see these 10 minutes before the start. Stored encrypted.": "প্লেয়াররা শুরুর ১৫ মিনিট আগে এটা দেখবে। এনক্রিপ্ট করে রাখা হয়।",
     "The held amount goes back to the player.": "আটকে রাখা টাকা প্লেয়ারের ব্যালেন্সে ফেরত যাবে।",
     "Frees the UID so the player can bind another one. Use only after checking.": "UID মুক্ত হবে, প্লেয়ার নতুন UID দিতে পারবে। ভালো করে দেখে করুন।",
+    "upcoming": "আসন্ন", "live": "চলমান", "completed": "শেষ হয়েছে", "cancelled": "বাতিল", "pending": "অপেক্ষমাণ", "approved": "অনুমোদিত", "rejected": "বাতিল করা হয়েছে",
+    "paid": "পেইড (টাকা পাঠানো হয়েছে)", "active": "সক্রিয়", "banned": "ব্যান", "suspended": "সাময়িক বন্ধ", "open": "খোলা", "resolved": "সমাধান হয়েছে", "in_progress": "চলছে",
+    "waiting_user": "প্লেয়ারের উত্তরের অপেক্ষায়", "qualified": "সফল", "registered": "জয়েন করেছে", "refunded": "ফেরত", "urgent": "জরুরি", "stale": "পুরোনো তথ্য",
+    "Deposits & Withdrawals": "ডিপোজিট ও উইথড্র", "Paid": "পেইড", "Not found": "পাওয়া যায়নি", "Save": "সেভ করুন", "Set": "সেট করুন",
+    "Per-kill $": "প্রতি কিলে পুরস্কার ($)", "Booyah $": "বুইয়া পুরস্কার ($)", "Max API calls": "সর্বোচ্চ API কল",
+    "Players see these 15 minutes before the start. Stored encrypted.": "প্লেয়াররা শুরুর ১৫ মিনিট আগে এগুলো দেখবে। এনক্রিপ্ট করে রাখা হয়।",
     "Not Available": "পাওয়া যায়নি", "Extra (provider fields, unverified)": "অতিরিক্ত তথ্য (যাচাই করা নয়)", "Cache hours": "ক্যাশ ঘণ্টা", "Save cache hours": "ক্যাশ ঘণ্টা সেভ",
     "Loading": "লোড হচ্ছে", "Title": "নাম", "Entry": "জয়েন ফি", "Starts": "শুরু", "ID": "আইডি", "Kind": "ধরন", "Note": "নোট", "Detail": "বিবরণ", "Updated": "আপডেট", "Ticket": "টিকিট", "Subject": "বিষয়", "Priority": "অগ্রাধিকার", "Participants": "প্লেয়ার", "Players (": "প্লেয়ার (", "Room ": "রুম ", "Rules": "নিয়ম"
   };
