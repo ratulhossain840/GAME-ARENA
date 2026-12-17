@@ -65,12 +65,27 @@ def get_bot() -> Bot:
     return bot
 
 
+def channel_url() -> str | None:
+    """Public link of the team channel: CHANNEL_URL if set, else made from CHANNEL_ID=@name."""
+    import os
+
+    url = os.environ.get("CHANNEL_URL", "").strip()
+    if url.startswith("https://t.me/"):
+        return url
+    cid = settings.channel_id
+    return f"https://t.me/{cid[1:]}" if cid.startswith("@") and len(cid) > 3 else None
+
+
 def _keyboard() -> InlineKeyboardMarkup:
     base = settings.webapp_url
-    return InlineKeyboardMarkup(inline_keyboard=[
+    rows = [
         [InlineKeyboardButton(text="GAME ARENA খুলুন", web_app=WebAppInfo(url=base))],
         [InlineKeyboardButton(text="সাপোর্ট সেন্টার", web_app=WebAppInfo(url=f"{base}/#/support"))],
-    ])
+    ]
+    link = channel_url()
+    if link:
+        rows.append([InlineKeyboardButton(text="📢 চ্যানেলে জয়েন করুন", url=link)])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 # ───────────── Firestore bookkeeping (blocking, run in a thread) ─────────────
