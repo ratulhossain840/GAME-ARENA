@@ -27,6 +27,8 @@ services:
         sync: false
       - key: BOT_USERNAME
         sync: false
+      - key: CHANNEL_ID
+        sync: false
       - key: WEBAPP_URL
         sync: false
       - key: JWT_SECRET
