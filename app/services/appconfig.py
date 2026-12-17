@@ -75,7 +75,9 @@ def signup_bonus_cents() -> int:
 
 
 def referral_reward_cents() -> int:
-    return get()["referral_reward_cents"]
+    """Fixed in code (money.REFERRAL_REWARD_CENTS); no dashboard setting."""
+    from app.core import money
+    return money.REFERRAL_REWARD_CENTS
 
 
 def default_rules() -> dict:
