@@ -65,7 +65,7 @@ _CSP = "; ".join([
     "script-src 'self' https://telegram.org",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
-    "img-src 'self' data: https://i.ibb.co https://*.ibb.co https://t.me https://*.telegram.org",
+    "img-src 'self' data: https://i.ibb.co https://*.ibb.co https://t.me https://*.telegram.org https://*.telesco.pe https://*.cdn-telegram.org",
     f"connect-src 'self' wss://{_host}" if _host else "connect-src 'self'",
     "base-uri 'none'", "form-action 'self'", "object-src 'none'",
 ])
