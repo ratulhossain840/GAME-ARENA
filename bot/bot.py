@@ -25,7 +25,7 @@ from aiogram.types import (BotCommand, ChatMemberUpdated, InlineKeyboardButton, 
 
 from app import db
 from app.config import settings
-from app.services import notifications, tournaments
+from app.services import channel, notifications, tournaments
 
 log = logging.getLogger("game_arena.bot")
 
@@ -153,9 +153,19 @@ async def _notification_worker() -> None:
         # Runs in a worker thread; the original exception type is re-raised for deliver_due().
         asyncio.run_coroutine_threadsafe(b.send_message(tg_id, text), loop).result(timeout=25)
 
+    def send_channel(chat_id: str, text: str) -> None:
+        kb = None
+        if settings.bot_username:
+            kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🎮 GAME ARENA খুলুন", url=f"https://t.me/{settings.bot_username}")]])
+        asyncio.run_coroutine_threadsafe(
+            b.send_message(chat_id, text, reply_markup=kb, disable_web_page_preview=True), loop).result(timeout=25)
+
     while True:
         try:
-            counts = await asyncio.to_thread(notifications.deliver_due, send)
+            counts = await asyncio.to_thread(notifications.deliver_due, send, 100)
+            posted = await asyncio.to_thread(channel.deliver_due, send_channel)
+            if any(posted.values()):
+                log.info("Channel posts: %s", posted)
             tick += 1
             if tick % 3 == 0:                                    # about once a minute
                 await asyncio.to_thread(tournaments.reminder_sweep)
