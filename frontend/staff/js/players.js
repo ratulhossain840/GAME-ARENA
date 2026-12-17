@@ -13,10 +13,10 @@
     Object.keys(LABELS).forEach(function (k) {
       var v = p[k]; rows.push(h("span", { text: LABELS[k] })); rows.push(h("span", { text: v === null || v === undefined ? "Not Available" : String(v) }));
     });
-    var extra = p.extra && Object.keys(p.extra).length ? Object.keys(p.extra).map(function (k) { return h("div", { class: "hint", text: k + ": " + (typeof p.extra[k] === "object" ? JSON.stringify(p.extra[k]) : String(p.extra[k])) }); }) : null;
+    var extra = p.extra && Object.keys(p.extra).length ? [h("details", { class: "xtra" }, [h("summary", { text: "অতিরিক্ত তথ্য দেখুন (যাচাই করা নয়)" })].concat(Object.keys(p.extra).map(function (k) { return h("div", { text: k + ": " + (typeof p.extra[k] === "object" ? JSON.stringify(p.extra[k]) : String(p.extra[k])) }); })))] : null;
     return h("div", { class: "card" }, [h("div", { class: "row" }, [h("b", { text: "UID " + p.uid }), h("span", { class: "badge", text: r.source === "cache" ? "cached " + Math.round(r.age_seconds / 60) + " min" : "live" }),
       r.stale ? h("span", { class: "badge b-pending", text: "stale" }) : null]), r.warning ? h("div", { class: "hint", text: "Note: " + (ERR[r.warning] || r.warning) }) : null,
-      h("div", { class: "kv", style: "margin-top:8px" }, rows), extra ? h("h3", { text: "Extra (provider fields, unverified)" }) : null].concat(extra || []));
+      h("div", { class: "kv", style: "margin-top:8px" }, rows), ].concat(extra || []));
   }
 
   S.view("players", "UID checker", "players.lookup", function (root) {
