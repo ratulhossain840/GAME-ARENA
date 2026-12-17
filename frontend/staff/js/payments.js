@@ -6,11 +6,12 @@
 
   S.view("payments", "Payments", "payments.review", function (root) {
     var kind = "deposits", status = "pending";
+    function okStatus() { return kind === "deposits" ? ["pending", "approved", "rejected"] : ["pending", "paid", "rejected"]; }
     var body = h("div");
     function draw() {
       S.fill(root, [h("h2", { text: "Deposits & Withdrawals" }),
-        S.tabs([["deposits", "Deposits"], ["withdrawals", "Withdrawals"]], kind, function (k) { kind = k; draw(); }),
-        S.tabs([["pending", "Pending"], ["approved", kind === "deposits" ? "Approved" : "Paid"], ["rejected", "Rejected"]], status, function (s) { status = s; draw(); }),
+        S.tabs([["deposits", "Deposits"], ["withdrawals", "Withdrawals"]], kind, function (k) { kind = k; if (okStatus().indexOf(status) < 0) { status = "pending"; } draw(); }),
+        S.tabs([["pending", "Pending"], [kind === "deposits" ? "approved" : "paid", kind === "deposits" ? "Approved" : "Paid"], ["rejected", "Rejected"]], status, function (s) { status = s; draw(); }),
         body]);
       load();
     }
