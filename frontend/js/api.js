@@ -4,6 +4,22 @@
   "use strict";
 
   var token = null;
+
+  // Random id kept on this phone. It is only used so that one phone can be referred once; it is not personal data.
+  var memId = null;
+  function deviceId() {
+    try {
+      var v = localStorage.getItem("ga_device");
+      if (v && /^[A-Za-z0-9_-]{16,64}$/.test(v)) { return v; }
+      var a = new Uint8Array(24); crypto.getRandomValues(a);
+      v = Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+      localStorage.setItem("ga_device", v);
+      return v;
+    } catch (e) {
+      if (!memId) { memId = "m" + Math.random().toString(16).slice(2) + Date.now().toString(16) + "0000000000"; memId = memId.slice(0, 40); }
+      return memId;
+    }
+  }
   var onUnauthorized = null;
 
   function ApiError(status, code, detail) {
@@ -58,7 +74,7 @@
     get: function (p) { return request("GET", p); },
     post: function (p, b) { return request("POST", p, b === undefined ? {} : b); },
     put: function (p, b) { return request("PUT", p, b); },
-    login: function (initData) { return request("POST", "/api/v1/auth/telegram", { init_data: initData }, { noRetry: true }); },
+    login: function (initData) { return request("POST", "/api/v1/auth/telegram", { init_data: initData, device_id: deviceId() }, { noRetry: true }); },
     getToken: function () { return token; }
   };
 })();
