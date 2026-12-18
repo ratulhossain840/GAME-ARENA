@@ -25,6 +25,20 @@ TEXT_DEFAULTS = {
                  "4. Submit your kills and Booyah screenshot in the app within 20 minutes after the match ends. Late proofs are not accepted.\n"
                  "5. Enter your correct Free Fire UID and name."),
 }
+TEXT_DEFAULTS.update({
+    "ludo_rules_bn": ("১. প্রতি ম্যাচে ৪ জন খেলবে। শুধু প্রথম স্থান অধিকারী পুরস্কার পাবেন, অন্য কেউ কিছু পাবেন না।\n"
+                      "২. ম্যাচ শুরুর ৫ মিনিট আগে অ্যাপে রুম আইডি দেখা যাবে। পাসওয়ার্ড লাগবে না।\n"
+                      "৩. শুধু যারা জয়েন করেছেন তারাই রুমে ঢুকবেন। বাইরের কাউকে খেলালে বা অন্যের হয়ে খেললে আইডি ব্যান হবে।\n"
+                      "৪. হ্যাক, মোড বা চিটিং করলে আইডি ব্যান হবে ও পুরস্কার মিলবে না।\n"
+                      "৫. ম্যাচ শেষ হওয়ার ২০ মিনিটের মধ্যে বিজয়ী অ্যাপে জয়ের স্কিনশট জমা দেবেন। দেরিতে জমা নেওয়া হবে না।\n"
+                      "৬. ভুয়া বা অন্যের স্কিনশট জমা দিলে আইডি ব্যান হবে।"),
+    "ludo_rules_en": ("1. 4 players per match. Only the first place wins a prize; nobody else gets anything.\n"
+                      "2. The Room ID appears in the app 5 minutes before the start. No password is needed.\n"
+                      "3. Only players who joined may enter the room. Letting outsiders play or playing for someone else means a ban.\n"
+                      "4. Hacks, mods or cheating mean an ID ban and no prize.\n"
+                      "5. The winner submits the winning screenshot in the app within 20 minutes after the match ends. Late proofs are not accepted.\n"
+                      "6. Submitting a fake screenshot or someone else's screenshot means a ban."),
+})
 TEXT_MAX = 4000
 
 _cache: tuple[float, dict] | None = None
@@ -80,6 +94,8 @@ def referral_reward_cents() -> int:
     return money.REFERRAL_REWARD_CENTS
 
 
-def default_rules() -> dict:
+def default_rules(game: str = "freefire") -> dict:
     g = get()
+    if game == "ludo":
+        return {"bn": g["ludo_rules_bn"], "en": g["ludo_rules_en"]}
     return {"bn": g["rules_bn"], "en": g["rules_en"]}
