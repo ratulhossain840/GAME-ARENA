@@ -239,6 +239,14 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--purple);
 .t-card__time { font-size: 12.5px; color: var(--blue); font-weight: 600; }
 .t-card__title { font-weight: 700; font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; }
 .t-card__prize { font-size: 12.5px; color: var(--muted); }
+/* game label on a card + game switch chips: Free Fire is red, Ludo King is gold, so they are never confused */
+.t-card__time { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.t-game { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.t-game--freefire { background: rgba(255, 31, 31, .18); color: #ff6b6b; }
+.t-game--ludo { background: rgba(255, 193, 7, .18); color: var(--blue); }
+.game-tabs { margin-bottom: 8px; }
+.tab--game { font-weight: 700; padding: 9px 18px; }
+.tab--ludo[aria-selected="true"] { background: linear-gradient(135deg, #b8860b, var(--blue)); color: #1a1000; }
 .t-card__prize b { color: var(--text); font-size: 15px; }
 .t-card__foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: auto; padding-top: 6px; }
 .t-card__fee { font-size: 12.5px; padding: 1px 9px; border-radius: 999px; background: rgba(247, 181, 0, .14); color: var(--blue); font-weight: 600; }
