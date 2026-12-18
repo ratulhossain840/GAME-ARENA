@@ -115,12 +115,14 @@
       try {
         var a = await S.get("/app-settings");
         var rb = h("textarea", { style: "min-height:150px" }), re_ = h("textarea", { style: "min-height:150px" });
-        rb.value = a.rules_bn || ""; re_.value = a.rules_en || "";
+        var lb = h("textarea", { style: "min-height:150px" }), le = h("textarea", { style: "min-height:150px" });
+        rb.value = a.rules_bn || ""; re_.value = a.rules_en || ""; lb.value = a.ludo_rules_bn || ""; le.value = a.ludo_rules_en || "";
         var rsave = h("button", { class: "btn", type: "button", text: "নিয়ম সেভ করুন", onclick: function () {
-          S.act(rsave, function () { return S.post("/app-settings", { rules_bn: rb.value, rules_en: re_.value }); }, "Saved", function () { rsave.disabled = false; });
+          S.act(rsave, function () { return S.post("/app-settings", { rules_bn: rb.value, rules_en: re_.value, ludo_rules_bn: lb.value, ludo_rules_en: le.value }); }, "Saved", function () { rsave.disabled = false; });
         } });
         S.fill(root.querySelector("#rules"), h("div", { class: "card" }, [h("p", { class: "hint", text: "প্রতি লাইনে একটি নিয়ম লিখুন। এগুলো প্রতিটি টুর্নামেন্টের পেজে এবং জয়েন করার সময় প্লেয়ারদের দেখানো হয়। (বোমা মারা যাবে না, AWM চলবে না ইত্যাদি।)" }),
-          S.field("নিয়ম (বাংলায়)", rb), S.field("Rules (English)", re_), h("div", { style: "margin-top:10px" }, [rsave])]));
+          h("h3", { text: "🔥 ফ্রি ফায়ারের নিয়ম", style: "margin:8px 0;color:inherit" }), S.field("নিয়ম (বাংলায়)", rb), S.field("Rules (English)", re_),
+          h("h3", { text: "🎲 লুডু কিংয়ের নিয়ম", style: "margin:14px 0 8px;color:inherit" }), S.field("নিয়ম (বাংলায়)", lb), S.field("Rules (English)", le), h("div", { style: "margin-top:10px" }, [rsave])]));
         var sb = h("input", { value: S.usdInput(a.signup_bonus_cents) });
         var b = h("button", { class: "btn", type: "button", text: "Save bonuses", onclick: function () {
           S.act(b, function () { return S.post("/app-settings", { signup_bonus_usd: sb.value }); }, "Saved", function () { b.disabled = false; });
