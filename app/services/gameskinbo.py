@@ -396,7 +396,7 @@ def participants_with_checks(tid: str) -> list[dict]:
     """Participants joined with whatever is ALREADY in the cache. Makes no provider requests."""
     from app.services import tournaments
 
-    rows = tournaments.participants_for_staff(tid)
+    rows = [r for r in tournaments.participants_for_staff(tid) if r.get("ff_uid")]   # Ludo players have no UID
     cache = _cached_for(sorted({r["ff_uid"] for r in rows}))
     ttl = timedelta(hours=get_settings()["cache_hours"]).total_seconds()
     for r in rows:
