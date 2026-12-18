@@ -99,7 +99,7 @@
   S.view("audit", "Audit log", "audit.read", function (root) {
     var box = h("div");
     var NAMES = { "staff.login": "লগইন করেছেন", "deposit.approve": "ডিপোজিট অ্যাপ্রুভ", "deposit.reject": "ডিপোজিট বাতিল", "withdrawal.paid": "উইথড্র পেইড করেছেন",
-      "withdrawal.reject": "উইথড্র বাতিল", "tournament.create": "টুর্নামেন্ট বানিয়েছেন", "tournament.status": "ম্যাচের অবস্থা বদলেছেন", "tournament.cancel": "টুর্নামেন্ট বাতিল",
+      "withdrawal.reject": "উইথড্র বাতিল", "tournament.create": "টুর্নামেন্ট বানিয়েছেন", "tournament.create_bulk": "অনেকগুলো লুডু ম্যাচ বানিয়েছেন", "tournament.status": "ম্যাচের অবস্থা বদলেছেন", "tournament.cancel": "টুর্নামেন্ট বাতিল",
       "tournament.prices": "দাম/পুরস্কার বদলেছেন", "room.credentials": "রুম আইডি/পাসওয়ার্ড দিয়েছেন", "user.status": "প্লেয়ারের অবস্থা বদলেছেন", "system_settings": "সেটিংস বদলেছেন",
       "players.lookup.refresh": "UID চেক করেছেন", "gameskinbo.settings": "GamesKinbo সেটিং বদলেছেন", "proof.review": "রেজাল্ট যাচাই করেছেন" };
     function nice(d) {
