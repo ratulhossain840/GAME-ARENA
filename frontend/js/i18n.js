@@ -31,6 +31,8 @@
 
       "home.game.ff": "ফ্রি ফায়ার টুর্নামেন্ট",
       "home.game.ff.d": "UID দিয়ে জয়েন করুন",
+      "home.game.ludo": "লুডু কিং টুর্নামেন্ট",
+      "home.game.ludo.d": "৪ জনের ম্যাচ · প্রথম হলেই পুরস্কার",
       "home.unread": "{n}টি নতুন নোটিফিকেশন",
       "home.noUnread": "নতুন নোটিফিকেশন নেই",
       "notice.title": "সতর্ক বার্তা",
@@ -75,6 +77,8 @@
 
       "home.game.ff": "Free Fire Tournament",
       "home.game.ff.d": "Join with your UID",
+      "home.game.ludo": "Ludo King Tournament",
+      "home.game.ludo.d": "4 players per match · first place wins",
       "home.unread": "{n} new notifications",
       "home.noUnread": "No new notifications",
       "notice.title": "Important Notice",
