@@ -20,7 +20,7 @@ _MATCH = re.compile(r"^M-T[0-9]{5,8}-[0-9]{1,3}$")
 async def submit(
     match_code: str = Form(..., max_length=30),
     result_type: str = Form(..., max_length=20),
-    kills: int = Form(..., ge=0, le=proofs.MAX_KILLS),
+    kills: int = Form(0, ge=0, le=proofs.MAX_KILLS),
     image: UploadFile = File(...),
     user: dict = Depends(rate_limit_user("proof_submit", 5, 600)),
 ):
