@@ -1,5 +1,6 @@
 // frontend/js/views/tournaments.js
-// Free Fire tournaments: list, details, join form (type your Free Fire UID twice), room details, result screenshot.
+// Free Fire and Ludo King tournaments: list (one game at a time), details, join, room details, result screenshot.
+// Free Fire joins with a typed UID; Ludo has no UID (the Telegram identity is used) and no room password.
 (function () {
   "use strict";
 
@@ -7,7 +8,7 @@
 
   I18N.add({
     bn: {
-      "tour.title": "ফ্রি ফায়ার টুর্নামেন্ট",
+      "tour.title": "টুর্নামেন্ট",
       "tour.upcoming": "আসন্ন", "tour.cancelled": "বাতিল", "tour.live": "চলমান", "tour.completed": "শেষ", "tour.mine": "আমার",
       "tour.empty": "এখানে কোনো টুর্নামেন্ট নেই।",
       "tour.free": "বিনামূল্যে", "tour.entry": "এন্ট্রি ফি", "tour.prize": "মোট পুরস্কার",
@@ -54,7 +55,7 @@
       "err.image_upload_failed": "ছবি আপলোড হয়নি। আবার চেষ্টা করুন।"
     },
     en: {
-      "tour.title": "Free Fire Tournaments",
+      "tour.title": "Tournaments",
       "tour.upcoming": "Upcoming", "tour.cancelled": "Cancelled", "tour.live": "Live", "tour.completed": "Finished", "tour.mine": "Mine",
       "tour.empty": "No tournaments here.",
       "tour.free": "Free", "tour.entry": "Entry fee", "tour.prize": "Total prize",
@@ -151,12 +152,59 @@
     }
   });
 
+  I18N.add({
+    bn: {
+      "tour.g.freefire": "ফ্রি ফায়ার", "tour.g.ludo": "লুডু কিং",
+      "tour.ludoPrize": "প্রথম স্থান", "tour.seatsLeft": "ফাঁকা সিট {n}টি", "tour.perMatch": "ম্যাচে খেলোয়াড়",
+      "tour.ludoNote": "লুডু কিং: ম্যাচে ৪ জন খেলবে। শুধু প্রথম স্থান অধিকারী পুরস্কার পাবেন, অন্য কেউ কিছু পাবেন না।",
+      "tour.l1": "জয়েন করলে জয়েন ফি আপনার ব্যালেন্স থেকে কেটে নেওয়া হবে। UID বা নাম লিখতে হবে না, আপনার টেলিগ্রাম আইডিই ব্যবহার হবে।",
+      "tour.l2": "ম্যাচ শুরুর {m} মিনিট আগে এই পেজে রুম আইডি দেখা যাবে। পাসওয়ার্ড লাগে না। নোটিফিকেশনও যাবে।",
+      "tour.l3": "Ludo King অ্যাপে রুম আইডি দিয়ে ঢুকে ঠিক সময়ে ম্যাচ খেলুন।",
+      "tour.l4": "ম্যাচ শেষে যিনি প্রথম হবেন, তিনি {p} মিনিটের মধ্যে এই পেজে জয়ের স্কিনশট জমা দেবেন। দেরিতে জমা নেওয়া হবে না।",
+      "tour.l5": "টিম স্কিনশট মিলিয়ে দেখবে। ঠিক হলে পুরস্কার আপনার ব্যালেন্সে যোগ হবে।",
+      "tour.roomSoonLudo": "রুম আইডি: কামিং সুন",
+      "tour.roomSoonBodyLudo": "ম্যাচ শুরুর {m} মিনিট আগে এখানে রুম আইডি দেখা যাবে। তখন কপি করে Ludo King-এ রুমে ঢুকবেন।",
+      "tour.rulesCheckLudo": "আমি সব নিয়ম পড়েছি এবং মানতে রাজি। জিতলে ম্যাচ শেষের {p} মিনিটের মধ্যে স্কিনশট জমা না দিলে পুরস্কার পাব না, এটাও জানি।",
+      "tour.chargeLudo": "জয়েন করলে আপনার ব্যালেন্স থেকে {fee} ({usd}) কাটা হবে।",
+      "tour.joinLudoNote": "আপনার টেলিগ্রাম আইডি দিয়েই জয়েন হবে। আলাদা কিছু লিখতে হবে না।",
+      "tour.lproof": "বিজয়ীর স্কিনশট জমা দিন",
+      "tour.lproofHint": "ম্যাচে যিনি প্রথম হয়েছেন শুধু তিনিই স্কিনশট জমা দেবেন। টিম যাচাই করে পুরস্কার দেবে।",
+      "tour.r.win": "বিজয়ী", "tour.noMatches": "এই গেমে এখন কোনো ম্যাচ নেই।",
+      "err.winner_already_paid": "এই ম্যাচের বিজয়ী ঠিক হয়ে গেছে।",
+      "err.invalid_credentials": "রুমের তথ্য সঠিক নয়।"
+    },
+    en: {
+      "tour.g.freefire": "Free Fire", "tour.g.ludo": "Ludo King",
+      "tour.ludoPrize": "First place", "tour.seatsLeft": "{n} seats left", "tour.perMatch": "Players per match",
+      "tour.ludoNote": "Ludo King: 4 players per match. Only the first place wins a prize; nobody else gets anything.",
+      "tour.l1": "When you join, the entry fee is taken from your balance. No UID or name to type: your Telegram identity is used.",
+      "tour.l2": "{m} minutes before the match starts, the Room ID appears on this page. No password is needed. You also get a notification.",
+      "tour.l3": "Enter the room with the Room ID in the Ludo King app and play on time.",
+      "tour.l4": "After the match, the winner submits the winning screenshot on this page within {p} minutes. Late proofs are not accepted.",
+      "tour.l5": "The team checks the screenshot. If correct, the prize is added to your balance.",
+      "tour.roomSoonLudo": "Room ID: coming soon",
+      "tour.roomSoonBodyLudo": "It appears here {m} minutes before the match starts. Then copy it and enter the room in Ludo King.",
+      "tour.rulesCheckLudo": "I have read and accept all the rules. I also know that if I win I get no prize unless I submit my screenshot within {p} minutes after the match ends.",
+      "tour.chargeLudo": "{fee} ({usd}) will be taken from your balance when you join.",
+      "tour.joinLudoNote": "You join with your Telegram identity. Nothing else to type.",
+      "tour.lproof": "Submit the winner screenshot",
+      "tour.lproofHint": "Only the player who finished first submits a screenshot. The team verifies it before the prize is paid.",
+      "tour.r.win": "Winner", "tour.noMatches": "No matches for this game right now.",
+      "err.winner_already_paid": "The winner of this match is already decided.",
+      "err.invalid_credentials": "Invalid room details."
+    }
+  });
+
   var timers = [];
   function later(fn, ms) { var id = setInterval(fn, ms); timers.push(id); return id; }
   function clearTimers() { timers.forEach(clearInterval); timers = []; }
 
   function title(x) { return I18N.lang === "bn" ? x.title_bn : x.title_en; }
-  function fee(c) { return c > 0 ? GA.usd(c) : t("tour.free"); }
+  function isLudo(x) { return !!x && x.game_id === "ludo"; }
+  // Ludo amounts are shown in whole taka (77 cents = ৳100, 231 cents = ৳300; 1 USD = 130 BDT). Free Fire stays in dollars.
+  function money(x, c) { return isLudo(x) ? "৳" + I18N.num(Math.round((Number(c) || 0) * 130 / 100)) : GA.usd(c); }
+  function fee(c, x) { return c > 0 ? money(x, c) : t("tour.free"); }
+  var lastGame = "freefire";
   function loc() { return I18N.lang === "bn" ? "bn-BD" : "en-GB"; }
   function timeOnly(iso) { try { return new Date(iso).toLocaleTimeString(loc(), { hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } }
   function dayLabel(iso) {
@@ -179,22 +227,27 @@
     var cr = x.current_room || {};
     var pct = x.status === "upcoming" && x.player_count ? Math.min(100, Math.round(((cr.filled || 0) / x.player_count) * 100)) : 100;
     return h("button", { class: "t-card", type: "button", onclick: function () { GA.go("tournaments/" + x.id); } }, [
-      h("div", { class: "t-card__time", text: timeOnly(x.starts_at) }),
+      h("div", { class: "t-card__time" }, [timeOnly(x.starts_at), h("span", { class: "t-game t-game--" + (x.game_id || "freefire"), text: t("tour.g." + (x.game_id || "freefire")) })]),
       h("div", { class: "t-card__title", text: title(x) }),
-      h("div", { class: "t-card__prize" }, [t("tour.prize") + " ", h("b", { text: GA.usd(x.prize_cents) })]),
+      h("div", { class: "t-card__prize" }, [(isLudo(x) ? t("tour.ludoPrize") : t("tour.prize")) + " ", h("b", { text: money(x, x.prize_cents) })]),
       x.status === "upcoming" ? h("div", { class: "t-bar", title: String(pct) }, [h("i", { style: "width:" + pct + "%" })]) : null,
-      x.status === "upcoming" ? h("div", { class: "t-card__prize", text: cr.full ? t("tour.full") : t("tour.slotsLeft", { n: I18N.num(cr.slots_left || 0) }) }) : null,
+      x.status === "upcoming" ? h("div", { class: "t-card__prize", text: cr.full ? t("tour.full") : t(isLudo(x) ? "tour.seatsLeft" : "tour.slotsLeft", { n: I18N.num(cr.slots_left || 0) }) }) : null,
       h("div", { class: "t-card__foot" }, [
-        h("span", { class: "t-card__fee" + (x.entry_cents > 0 ? "" : " t-card__fee--free"), text: fee(x.entry_cents) }),
+        h("span", { class: "t-card__fee" + (x.entry_cents > 0 ? "" : " t-card__fee--free"), text: fee(x.entry_cents, x) }),
         joined ? GA.badge("registered", t("tour.joined")) : GA.badge(x.status, t("tour." + x.status))])
     ]);
   }
 
-  function list(root) {
-    var tab = "upcoming";
+  function list(root, startGame) {
+    var tab = "upcoming", game = startGame || lastGame;
     var body = h("div", { class: "t-list-scroll" });
     var tabs = h("div", { class: "tabs", role: "tablist" });
+    var games = h("div", { class: "tabs game-tabs", role: "tablist" });
     function draw() {
+      games.replaceChildren.apply(games, ["freefire", "ludo"].map(function (g) {
+        return h("button", { class: "tab tab--game tab--" + g, type: "button", role: "tab", "aria-selected": String(g === game), text: t("tour.g." + g),
+          onclick: function () { game = g; lastGame = g; draw(); load(); } });
+      }));
       tabs.replaceChildren.apply(tabs, ["upcoming", "live", "completed", "mine"].map(function (k) {
         return h("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(k === tab), text: t("tour." + k),
           onclick: function () { tab = k; draw(); load(); } });
@@ -202,9 +255,10 @@
     }
     function load() {
       body.replaceChildren(h("div", { class: "skeleton" }));
-      var req = tab === "mine" ? API.get("/api/v1/tournaments/mine") : API.get("/api/v1/tournaments?status=" + tab);
+      var req = tab === "mine" ? API.get("/api/v1/tournaments/mine") : API.get("/api/v1/tournaments?status=" + tab + "&game=" + game);
       req.then(function (r) {
-        var items = (r.items || []).map(function (it) { return tab === "mine" ? { x: it.tournament, joined: true } : { x: it, joined: it.joined }; });
+        var items = (r.items || []).map(function (it) { return tab === "mine" ? { x: it.tournament, joined: true } : { x: it, joined: it.joined }; })
+          .filter(function (o) { return (o.x.game_id || "freefire") === game; });         // the two games never mix
         if (!items.length) { body.replaceChildren(h("div", { class: "empty", text: t("tour.empty") })); return; }
         var cells = [], last = null;
         items.forEach(function (o) {
@@ -215,7 +269,7 @@
         body.replaceChildren(h("div", { class: "t-grid" }, cells));
       }).catch(function (e) { body.replaceChildren(h("div", { class: "empty", text: GA.errorText(e) })); });
     }
-    root.replaceChildren(h("h1", { class: "hello", text: t("tour.title") }), tabs, body);
+    root.replaceChildren(h("h1", { class: "hello", text: t("tour.title") }), games, tabs, body);
     draw(); load();
   }
 
@@ -230,19 +284,20 @@
     var uid2 = h("input", { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: "14" });
     var name = h("input", { type: "text", maxlength: "30", autocomplete: "off" });
     var rules = h("input", { type: "checkbox", id: "rulesCk" });
-    var ok = h("button", { class: "btn btn--block", type: "button", text: x.entry_cents > 0 ? t("tour.confirm") + " · " + GA.usd(x.entry_cents) : t("tour.confirm") });
+    var ludo = isLudo(x);
+    var ok = h("button", { class: "btn btn--block", type: "button", text: x.entry_cents > 0 ? t("tour.confirm") + " · " + money(x, x.entry_cents) : t("tour.confirm") });
     var cancel = h("button", { class: "btn btn--ghost btn--block", type: "button", text: t("tour.cancel") });
     var modal = h("div", { class: "modal" }, [h("div", { class: "modal__box", role: "dialog", "aria-modal": "true" }, [
       h("h2", { class: "modal__title", text: t("tour.joinTitle") }),
       h("div", { class: "modal__body" }, [
-        GA.field(t("tour.uid"), uid, t("tour.uidHint")),
-        GA.field(t("tour.uid2"), uid2),
-        GA.field(t("tour.name"), name),
+        ludo ? h("div", { class: "info-box", text: t("tour.joinLudoNote") }) : GA.field(t("tour.uid"), uid, t("tour.uidHint")),
+        ludo ? null : GA.field(t("tour.uid2"), uid2),
+        ludo ? null : GA.field(t("tour.name"), name),
         h("div", { class: "section__title", text: t("tour.rulesAll") }),
         rulesList((x.default_rules && (I18N.lang === "bn" ? x.default_rules.bn : x.default_rules.en)) || ""),
         rulesList(I18N.lang === "bn" ? x.rules_bn : x.rules_en),
-        h("div", { class: "check" }, [rules, h("label", { for: "rulesCk", text: t("tour.rulesCheck2", { p: I18N.num(x.proof_window_minutes || 20) }) })]),
-        x.entry_cents > 0 ? h("div", { class: "warn-box", text: t("tour.charge", { fee: GA.usd(x.entry_cents) }) }) : null
+        h("div", { class: "check" }, [rules, h("label", { for: "rulesCk", text: t(ludo ? "tour.rulesCheckLudo" : "tour.rulesCheck2", { p: I18N.num(x.proof_window_minutes || 20) }) })]),
+        x.entry_cents > 0 ? h("div", { class: "warn-box", text: ludo ? t("tour.chargeLudo", { fee: money(x, x.entry_cents), usd: GA.usd(x.entry_cents) }) : t("tour.charge", { fee: GA.usd(x.entry_cents) }) }) : null
       ]),
       h("div", { class: "modal__foot" }, [ok, h("div", { style: "height:8px" }), cancel])
     ])]);
@@ -250,19 +305,22 @@
     cancel.addEventListener("click", function () { modal.remove(); });
     ok.addEventListener("click", function () {
       var a = GA.asciiDigits(uid.value).trim(), b = GA.asciiDigits(uid2.value).trim();
-      if (!/^[0-9]{6,14}$/.test(a)) { GA.toast(t("err.invalid_ff_uid"), "error"); return; }
-      if (a !== b) { GA.toast(t("err.ff_uid_confirmation_mismatch"), "error"); return; }
-      if (name.value.trim().length < 2) { GA.toast(t("err.invalid_ff_name"), "error"); return; }
+      if (!ludo) {
+        if (!/^[0-9]{6,14}$/.test(a)) { GA.toast(t("err.invalid_ff_uid"), "error"); return; }
+        if (a !== b) { GA.toast(t("err.ff_uid_confirmation_mismatch"), "error"); return; }
+        if (name.value.trim().length < 2) { GA.toast(t("err.invalid_ff_name"), "error"); return; }
+      }
       if (!rules.checked) { GA.toast(t("err.rules_not_accepted"), "error"); return; }
       GA.setBusy(ok, true);
       API.post("/api/v1/tournaments/" + x.id + "/join",
-        { ff_uid: a, ff_uid_confirm: b, ff_name: name.value.trim(), accepted_rules: true })
+        ludo ? { accepted_rules: true } : { ff_uid: a, ff_uid_confirm: b, ff_name: name.value.trim(), accepted_rules: true })
         .then(function () { modal.remove(); GA.haptic("success"); GA.toast(t("tour.joinedOk"), "ok"); API.get("/api/v1/wallet").then(function (w) { GA.state.balances = w.balances; }); done(); })
         .catch(function (e) { GA.setBusy(ok, false); GA.toast(GA.errorText(e), "error"); });
     });
   }
 
   function proofBox(matchCode, box, x) {
+    var ludo = isLudo(x);
     var type = h("select", {}, ["booyah", "top5", "participated"].map(function (k) { return h("option", { value: k, text: t("tour.r." + k) }); }));
     var kills = h("input", { type: "number", min: "0", max: "60", value: "0", inputmode: "numeric" });
     var file = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp" });
@@ -271,8 +329,8 @@
     send.addEventListener("click", function () {
       if (!file.files[0]) { GA.toast(t("tour.shot"), "error"); return; }
       var fd = new FormData();
-      fd.append("match_code", matchCode); fd.append("result_type", type.value);
-      fd.append("kills", String(parseInt(kills.value, 10) || 0)); fd.append("image", file.files[0]);
+      fd.append("match_code", matchCode); fd.append("result_type", ludo ? "booyah" : type.value);
+      fd.append("kills", ludo ? "0" : String(parseInt(kills.value, 10) || 0)); fd.append("image", file.files[0]);
       GA.setBusy(send, true);
       API.post("/api/v1/proofs", fd).then(function () { GA.toast(t("tour.proofOk"), "ok"); file.value = ""; GA.setBusy(send, false); loadMine(); })
         .catch(function (e) { GA.setBusy(send, false); GA.toast(GA.errorText(e), "error"); });
@@ -282,18 +340,18 @@
         var rows = (r.items || []).filter(function (p) { return p.match_code === matchCode; });
         mine.replaceChildren.apply(mine, rows.length ? [h("div", { class: "section__title", text: t("tour.myProofs") })].concat(rows.map(function (p) {
           return h("div", { class: "item" }, [
-            h("div", { class: "item__top" }, [h("div", { class: "item__t", text: t("tour.r." + p.result_type) + " · " + p.kills }), GA.badge(p.status, p.status)]),
+            h("div", { class: "item__top" }, [h("div", { class: "item__t", text: ludo ? t("tour.r.win") : t("tour.r." + p.result_type) + " · " + p.kills }), GA.badge(p.status, p.status)]),
             p.reject_reason ? h("div", { class: "item__d", text: p.reject_reason }) : null,
-            p.status === "approved" ? h("div", { class: "item__d", text: t("tour.reward") + ": " + GA.usd(p.reward_cents) }) : null
+            p.status === "approved" ? h("div", { class: "item__d", text: t("tour.reward") + ": " + money(x, p.reward_cents) }) : null
           ]);
         })) : []);
       }).catch(function () { /* optional */ });
     }
     box.appendChild(h("div", { class: "card", style: "margin-top:12px" }, [
-      h("div", { class: "item__t", text: t("tour.proof") }),
-      h("div", { class: "item__d", text: t("tour.proofHint") }),
+      h("div", { class: "item__t", text: t(ludo ? "tour.lproof" : "tour.proof") }),
+      h("div", { class: "item__d", text: t(ludo ? "tour.lproofHint" : "tour.proofHint") }),
       h("div", { class: "info-box", text: t("tour.proofDeadline", { p: I18N.num((x && x.proof_window_minutes) || 20) }) }),
-      GA.field(t("tour.result"), type), GA.field(t("tour.kills"), kills), GA.field(t("tour.shot"), file), send, mine]));
+      ludo ? null : GA.field(t("tour.result"), type), ludo ? null : GA.field(t("tour.kills"), kills), GA.field(t("tour.shot"), file), send, mine].filter(Boolean)));
     loadMine();
   }
 
@@ -307,10 +365,10 @@
     function load() {
       API.get("/api/v1/tournaments/" + x.id + "/room").then(function (r) {
         if (tick) { clearInterval(tick); tick = null; }
-        var slot = h("div", { class: "item__d", text: t("tour.yourSlot", { room: r.room_no, slot: r.slot_no }) });
+        var slot = isLudo(x) ? null : h("div", { class: "item__d", text: t("tour.yourSlot", { room: r.room_no, slot: r.slot_no }) });
         if (r.revealed) {
           box.replaceChildren(h("div", { class: "room-live" }, [h("div", { class: "item__t", text: t("tour.roomReady") }), slot,
-            copyRow(t("tour.roomId"), r.room_id), copyRow(t("tour.roomPass"), r.room_password),
+            copyRow(t("tour.roomId"), r.room_id), r.room_password ? copyRow(t("tour.roomPass"), r.room_password) : null,
             h("div", { class: "item__d", style: "margin-top:8px", text: t("tour.start") + ": " + GA.dt(x.starts_at) })]));
           if (r.tournament_status === "live" || r.tournament_status === "completed") { proofBox(r.match_code, box, x); }
           return;
@@ -319,8 +377,8 @@
         var cd = h("div", { class: "countdown" }), startCd = h("div", { class: "item__d", style: "text-align:center" });
         var waiting = Date.now() >= revealMs;
         box.replaceChildren(h("div", { class: "room-lock" }, [
-          h("h3", { text: waiting ? t("tour.roomWait") : t("tour.roomSoon") }), slot,
-          h("p", { class: "item__d", text: waiting ? t("tour.roomWaitBody") : t("tour.roomSoonBody", { m: I18N.num(x.reveal_minutes || 15) }) }),
+          h("h3", { text: waiting ? t("tour.roomWait") : t(isLudo(x) ? "tour.roomSoonLudo" : "tour.roomSoon") }), slot,
+          h("p", { class: "item__d", text: waiting ? t("tour.roomWaitBody") : t(isLudo(x) ? "tour.roomSoonBodyLudo" : "tour.roomSoonBody", { m: I18N.num(x.reveal_minutes || 15) }) }),
           waiting ? null : h("div", { class: "item__d", text: t("tour.roomIn") }), waiting ? null : cd, startCd]));
         function paint() {
           var left = revealMs - Date.now();
@@ -349,25 +407,30 @@
         if (x.status === "cancelled") { action = h("div", { class: "info-box", text: t("tour.cancelledNote") }); }
         else if (joined) { action = h("div", { class: "info-box", text: t("tour.joinedOk") }); }
         else if (x.joinable) { action = h("button", { class: "btn btn--block", type: "button", style: "margin-top:14px",
-          text: t("tour.joinNow") + " · " + fee(x.entry_cents), onclick: function () { openJoin(x, function () { detail(root, tid); }); } }); }
+          text: t("tour.joinNow") + " · " + fee(x.entry_cents, x), onclick: function () { openJoin(x, function () { detail(root, tid); }); } }); }
         else { action = h("div", { class: "info-box", text: t("tour.closed") }); }
-        var pills = [
-          [t("tour.start"), timeOnly(x.starts_at) + " · " + new Date(x.starts_at).toLocaleDateString(loc(), { day: "numeric", month: "short" })],
-          [t("tour.entry"), fee(x.entry_cents)], [t("tour.prize"), GA.usd(x.prize_cents)],
+        var when = [t("tour.start"), timeOnly(x.starts_at) + " · " + new Date(x.starts_at).toLocaleDateString(loc(), { day: "numeric", month: "short" })];
+        var pills = (isLudo(x) ? [
+          when, [t("tour.entry"), fee(x.entry_cents, x)], [t("tour.ludoPrize"), money(x, x.booyah_cents || x.prize_cents)],
+          [t("tour.perMatch"), I18N.num(x.player_count)]
+        ] : [
+          when, [t("tour.entry"), fee(x.entry_cents, x)], [t("tour.prize"), GA.usd(x.prize_cents)],
           [t("tour.perKillShort"), x.kill_cents > 0 ? GA.usd(x.kill_cents) : t("tour.noKill")],
           [t("tour.booyah"), GA.usd(x.booyah_cents)], [t("tour.perRoom"), I18N.num(x.player_count)]
-        ].map(function (p) { return h("div", { class: "pill" }, [h("b", { text: p[1] }), h("span", { text: p[0] })]); });
+        ]).map(function (p) { return h("div", { class: "pill" }, [h("b", { text: p[1] }), h("span", { text: p[0] })]); });
         var defaults = x.default_rules ? (I18N.lang === "bn" ? x.default_rules.bn : x.default_rules.en) : "";
         var own = I18N.lang === "bn" ? x.rules_bn : x.rules_en;
         root.replaceChildren.apply(root, [
           h("button", { class: "back chip", type: "button", text: t("tour.back"), onclick: function () { GA.go("tournaments"); } }),
           h("div", { class: "hero" }, [GA.badge(x.status, t("tour." + x.status)), h("h1", { text: title(x) }),
-            x.entry_cents <= 0 ? h("div", { class: "item__d", text: t("tour.freeNote") }) : null,
+            isLudo(x) ? h("div", { class: "item__d", text: t("tour.ludoNote") }) : (x.entry_cents <= 0 ? h("div", { class: "item__d", text: t("tour.freeNote") }) : null),
             h("div", { class: "pills" }, pills), action]),
           joined ? roomHolder : h("div", { class: "info-box", text: t("tour.roomNeedJoin", { m: I18N.num(x.reveal_minutes || 15) }) }),
           h("div", { class: "card", style: "margin-top:12px" }, [h("div", { class: "item__t", text: t("tour.how") }),
-            h("ol", { class: "steps" }, [t("tour.s1"), t("tour.s2", { m: I18N.num(x.reveal_minutes || 15) }), t("tour.s3"),
-              t("tour.s4", { p: I18N.num(x.proof_window_minutes || 20) }), t("tour.s5")].map(function (s) { return h("li", { text: s }); }))]),
+            h("ol", { class: "steps" }, (isLudo(x)
+              ? [t("tour.l1"), t("tour.l2", { m: I18N.num(x.reveal_minutes || 5) }), t("tour.l3"), t("tour.l4", { p: I18N.num(x.proof_window_minutes || 20) }), t("tour.l5")]
+              : [t("tour.s1"), t("tour.s2", { m: I18N.num(x.reveal_minutes || 15) }), t("tour.s3"),
+                 t("tour.s4", { p: I18N.num(x.proof_window_minutes || 20) }), t("tour.s5")]).map(function (s) { return h("li", { text: s }); }))]),
           h("div", { class: "card", style: "margin-top:12px" }, [h("div", { class: "item__t", text: t("tour.rulesAll") }), rulesList(defaults),
             own ? h("div", { class: "item__t", style: "margin-top:12px", text: t("tour.rulesThis") }) : null, own ? rulesList(own) : null])
         ].filter(Boolean));
@@ -377,7 +440,10 @@
 
   GA.register("tournaments", function (root, ctx) {
     clearTimers();
-    if (ctx.args[0]) { detail(root, ctx.args[0]); } else { list(root); }
+    var a0 = ctx.args[0];
+    if (a0 === "ludo" || a0 === "freefire") { lastGame = a0; list(root, a0); }
+    else if (a0) { detail(root, a0); }
+    else { list(root); }
     return { destroy: clearTimers };
   });
 })();
