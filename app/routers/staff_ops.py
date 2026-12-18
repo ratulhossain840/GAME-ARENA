@@ -204,12 +204,27 @@ class TournamentIn(BaseModel):
     rules_en: str = Field(max_length=3000, default="")
     starts_at: datetime
     max_rooms: int = Field(ge=1, le=100, default=25)
+    game_id: str = Field(default="freefire", pattern="^(freefire|ludo)$")
+
+
+class LudoBulkIn(BaseModel):
+    """Several Ludo King matches at once: `count` matches, the first at starts_at, then one every interval."""
+    model_config = ConfigDict(extra="forbid")
+    title_bn: str = Field(min_length=3, max_length=70)
+    title_en: str = Field(min_length=3, max_length=70)
+    entry_usd: str = Field(default="0.77", max_length=12)
+    prize_usd: str = Field(default="2.31", max_length=12)
+    rules_bn: str = Field(max_length=3000, default="")
+    rules_en: str = Field(max_length=3000, default="")
+    starts_at: datetime
+    count: int = Field(strict=True, ge=1, le=tournaments.LUDO_MAX_BATCH)
+    interval_minutes: int = Field(strict=True, ge=1, le=240)
 
 
 class CredentialsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     room_id: str = Field(min_length=3, max_length=40)
-    room_password: str = Field(min_length=1, max_length=40)
+    room_password: str = Field(default="", max_length=40)       # Ludo rooms have no password
 
 
 class StatusChangeIn(BaseModel):
@@ -242,7 +257,7 @@ async def create_tournament(body: TournamentIn, request: Request, staff: dict = 
     if body.starts_at.tzinfo is None:
         raise HTTPException(400, "starts_at_needs_timezone")
     await _audit(staff, "tournament.create", "tournament", None,
-                 {"title": body.title_en, "players": body.player_count, "entry_usd": body.entry_usd}, request)
+                 {"title": body.title_en, "game": body.game_id, "players": body.player_count, "entry_usd": body.entry_usd}, request)
     data = body.model_dump()
     try:
         for name in ("entry", "prize", "kill", "booyah"):
@@ -251,6 +266,24 @@ async def create_tournament(body: TournamentIn, request: Request, staff: dict = 
         raise HTTPException(400, "invalid_amount") from None
     tid = await _call(tournaments.create_tournament, staff["id"], data)
     return {"id": tid}
+
+
+@router.post("/tournaments/bulk", status_code=201)
+async def create_ludo_bulk(body: LudoBulkIn, request: Request, staff: dict = Depends(require("tournaments.create"))):
+    """Creates many Ludo King matches in one go (for example 50 matches, one every 15 minutes)."""
+    if body.starts_at.tzinfo is None:
+        raise HTTPException(400, "starts_at_needs_timezone")
+    try:
+        entry, prize = money.parse_usd(body.entry_usd), money.parse_usd(body.prize_usd)
+    except money.MoneyError:
+        raise HTTPException(400, "invalid_amount") from None
+    await _audit(staff, "tournament.create_bulk", "tournament", None,
+                 {"game": "ludo", "count": body.count, "interval": body.interval_minutes,
+                  "entry_cents": entry, "prize_cents": prize}, request)
+    data = {"game_id": "ludo", "title_bn": body.title_bn, "title_en": body.title_en, "entry_cents": entry,
+            "prize_cents": prize, "booyah_cents": prize, "rules_bn": body.rules_bn, "rules_en": body.rules_en,
+            "starts_at": body.starts_at, "player_count": tournaments.LUDO_PLAYERS}
+    return await _call(tournaments.create_many, staff["id"], data, body.count, body.interval_minutes)
 
 
 @router.get("/tournaments/{tid}/participants")
@@ -504,6 +537,8 @@ class AppSettingsIn(BaseModel):
     referral_reward_usd: str | None = Field(default=None, max_length=12)
     rules_bn: str | None = Field(default=None, max_length=4000)
     rules_en: str | None = Field(default=None, max_length=4000)
+    ludo_rules_bn: str | None = Field(default=None, max_length=4000)
+    ludo_rules_en: str | None = Field(default=None, max_length=4000)
 
 
 @router.get("/app-settings")
@@ -523,6 +558,10 @@ async def set_app_settings(body: AppSettingsIn, request: Request, staff: dict = 
             changes["rules_bn"] = body.rules_bn
         if body.rules_en is not None:
             changes["rules_en"] = body.rules_en
+        if body.ludo_rules_bn is not None:
+            changes["ludo_rules_bn"] = body.ludo_rules_bn
+        if body.ludo_rules_en is not None:
+            changes["ludo_rules_en"] = body.ludo_rules_en
     except money.MoneyError:
         raise HTTPException(400, "invalid_amount") from None
     await _audit(staff, "settings.app", "system_settings", "app", changes, request)
