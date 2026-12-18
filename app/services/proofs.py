@@ -36,6 +36,8 @@ def plan_submit(*, result_type: str, kills, match: dict | None, tournament: dict
                 player: dict | None, existing: dict | None, now: datetime) -> None:
     if result_type not in RESULT_TYPES:
         raise ProofError("invalid_result_type")
+    if (tournament or {}).get("game_id") == "ludo" and (result_type != "booyah" or kills != 0):
+        raise ProofError("invalid_result_type")                  # Ludo: only the winner sends one screenshot
     if isinstance(kills, bool) or not isinstance(kills, int) or not 0 <= kills <= MAX_KILLS:
         raise ProofError("invalid_kills")
     if match is None or tournament is None:
@@ -107,7 +109,8 @@ def submit(uid: int, match_code: str, result_type: str, kills: int, raw_image: b
     history.append({"at": datetime.now(timezone.utc), "action": "submitted", "by": "player"})
     doc = {
         "match_code": match_code, "tournament_id": match["tournament_id"], "uid": uid,
-        "player_id": user["player_id"], "ff_uid": player["ff_uid"], "ff_name": player["ff_name"],
+        "game_id": (tour or {}).get("game_id", "freefire"),
+        "player_id": user["player_id"], "ff_uid": player.get("ff_uid"), "ff_name": player.get("ff_name"),
         "result_type": result_type, "kills": kills, "booyah": result_type == "booyah",
         "image_url": up["url"], "thumb_url": up["thumb_url"], "delete_url": up.get("delete_url"),
         "sha256": clean.sha256, "status": "pending", "reject_reason": None, "reviewed_by": None,
@@ -185,9 +188,16 @@ def review(proof_id: str, staff_id: str, decision: str, reason: str | None = Non
                 return p, False
             if p["status"] != "pending":
                 raise ProofError("proof_not_pending", 409)
-            t = fs.collection(db.TOURNAMENTS).document(p["tournament_id"]).get(transaction=tx).to_dict()
+            tref = fs.collection(db.TOURNAMENTS).document(p["tournament_id"])
+            t = tref.get(transaction=tx).to_dict()
+            ludo = t.get("game_id") == "ludo"
             kills = p["kills"] if verified_kills is None else verified_kills
             booyah = p["booyah"] if verified_booyah is None else verified_booyah
+            if ludo:
+                kills, booyah = 0, True                        # Ludo: approving means "this player won"
+                prev = t.get("winner_uid")
+                if prev is not None and prev != p["uid"]:
+                    raise ProofError("winner_already_paid", 409)   # only ONE winner is paid per match
             points = compute_reward(t, kills, booyah)
             hist.append({"at": now, "action": "approved", "by": staff_id,
                          "kills": kills, "booyah": booyah, "points": points})
@@ -206,6 +216,8 @@ def review(proof_id: str, staff_id: str, decision: str, reason: str | None = Non
             hist.append({"at": now, "action": "reopened", "by": staff_id})
             upd = {"status": "pending", "reject_reason": None, "history": hist}
         tx.update(pref, upd)
+        if decision == "approve" and t.get("game_id") == "ludo":
+            tx.update(tref, {"winner_uid": p["uid"]})
         return {**p, **upd}, True
 
     p, fresh = _tx(fs.transaction())
@@ -230,6 +242,10 @@ def _post_winner(proof_id: str, p: dict) -> None:
         fs = db.get_db()
         t = fs.collection(db.TOURNAMENTS).document(p["tournament_id"]).get().to_dict() or {}
         pl = fs.collection(db.TOURNAMENT_PLAYERS).document(f"{p['tournament_id']}__{p['uid']}").get().to_dict() or {}
+        if t.get("game_id") == "ludo":
+            channel.enqueue(f"win_{proof_id}", channel.ludo_winner_post(
+                t, pl.get("ff_name") or "Player", int(pl.get("entry_paid", 0)), int(p.get("reward_cents", 0))))
+            return
         channel.enqueue(f"win_{proof_id}", channel.winner_post(
             t, pl.get("ff_name") or "Player", int(pl.get("entry_paid", 0)), int(p.get("kills", 0)), int(p.get("reward_cents", 0))))
     except Exception:                                            # noqa: BLE001
