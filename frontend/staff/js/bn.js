@@ -66,6 +66,7 @@
     "Deposits & Withdrawals": "ডিপোজিট ও উইথড্র", "Paid": "পেইড", "Not found": "পাওয়া যায়নি", "Save": "সেভ করুন", "Set": "সেট করুন",
     "Per-kill $": "প্রতি কিলে পুরস্কার ($)", "Booyah $": "বুইয়া পুরস্কার ($)", "Max API calls": "সর্বোচ্চ API কল",
     "Players see these 15 minutes before the start. Stored encrypted.": "প্লেয়াররা শুরুর ১৫ মিনিট আগে এগুলো দেখবে। এনক্রিপ্ট করে রাখা হয়।",
+    "Game": "গেম",
     "Not Available": "পাওয়া যায়নি", "Extra (provider fields, unverified)": "অতিরিক্ত তথ্য (যাচাই করা নয়)", "Cache hours": "ক্যাশ ঘণ্টা", "Save cache hours": "ক্যাশ ঘণ্টা সেভ",
     "Loading": "লোড হচ্ছে", "Title": "নাম", "Entry": "জয়েন ফি", "Starts": "শুরু", "ID": "আইডি", "Kind": "ধরন", "Note": "নোট", "Detail": "বিবরণ", "Updated": "আপডেট", "Ticket": "টিকিট", "Subject": "বিষয়", "Priority": "অগ্রাধিকার", "Participants": "প্লেয়ার", "Players (": "প্লেয়ার (", "Room ": "রুম ", "Rules": "নিয়ম"
   };
