@@ -53,7 +53,8 @@
     user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0",
     users: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 10a7 7 0 0 1 14 0m1-17a4 4 0 0 1 0 7m3 10a7 7 0 0 0-4-6",
     chart: "M3 3v18h18M7 15l4-4 3 3 5-6",
-    warn: "M12 3l10 18H2zm0 7v5m0 3h.01"
+    warn: "M12 3l10 18H2zm0 7v5m0 3h.01",
+    dice: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3.5 5.5h.01m7 0h.01m-3.5 3.5h.01m-3.5 3.5h.01m7 0h.01"
   };
   function icon(name) {
     var ns = "http://www.w3.org/2000/svg";
@@ -303,9 +304,13 @@
       ]),
       h("div", { class: "section" }, [
         h("div", { class: "section__title", text: t("home.play") }),
-        h("button", { class: "game", type: "button", onclick: function () { go("tournaments"); } }, [
+        h("button", { class: "game", type: "button", onclick: function () { go("tournaments/freefire"); } }, [
           h("div", { class: "game__icon" }, [icon("trophy")]),
           h("div", {}, [h("div", { class: "game__t", text: t("home.game.ff") }), h("div", { class: "game__d", text: t("home.game.ff.d") })])
+        ]),
+        h("button", { class: "game", type: "button", onclick: function () { go("tournaments/ludo"); } }, [
+          h("div", { class: "game__icon" }, [icon("dice")]),
+          h("div", {}, [h("div", { class: "game__t", text: t("home.game.ludo") }), h("div", { class: "game__d", text: t("home.game.ludo.d") })])
         ])
       ]),
       h("div", { class: "section" }, [h("button", { class: "card notice-line", type: "button", style: "width:100%;color:inherit;text-align:left", onclick: function () { go("notifications"); } },
