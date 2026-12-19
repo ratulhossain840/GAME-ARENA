@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 
 from app import db
 from app.core import money
-from app.services import images, notifications, wallet
+from app.services import images, notifications, staff_events, wallet
 from app.services.tournaments import normalize_digits
 
 log = logging.getLogger("game_arena.payments")
@@ -209,6 +209,13 @@ def _pending_count(coll: str, uid: int) -> int:
     return sum(1 for _ in q.stream())
 
 
+def _amount_text(method: str, cents: int, raw) -> str:
+    """BDT methods show the taka the player typed; USDT shows dollars."""
+    if METHODS[method]["unit"] == "BDT":
+        return f"৳{normalize_digits(str(raw)).strip()} (≈{money.format_usd(cents)})"
+    return money.format_usd(cents)
+
+
 # ───────────── player: deposit ─────────────
 def create_deposit(uid: int, method: str, amount_raw: str, txn_raw: str, sender_raw: str | None,
                    image: bytes | None) -> dict:
@@ -249,6 +256,8 @@ def create_deposit(uid: int, method: str, amount_raw: str, txn_raw: str, sender_
         tx.set(ref, doc)
 
     _tx(fs.transaction())
+    staff_events.record("deposit_request", f"{staff_events.who_uid(uid)} — {METHODS[method]['label']} দিয়ে {_amount_text(method, cents, amount_raw)} ডিপোজিট চেয়েছে ({code})",
+                        uid=uid, ref=code, cents=cents)
     return {"id": code, "status": "pending", "cents": cents}
 
 
@@ -287,6 +296,8 @@ def create_withdrawal(uid: int, method: str, amount_usd_raw: str, account_raw: s
         except Exception:                                        # noqa: BLE001
             log.critical("WITHDRAW HOLD REFUND FAILED uid=%s code=%s cents=%s", uid, code, cents, exc_info=True)
         raise
+    staff_events.record("withdraw_request", f"{staff_events.who_uid(uid)} — {METHODS[method]['label']} এ {money.format_usd(cents)} উইথড্র চেয়েছে ({code})",
+                        uid=uid, ref=code, cents=cents)
     return {"id": code, "status": "pending", "cents": cents}
 
 
@@ -353,6 +364,8 @@ def approve_deposit(dep_id: str, staff_id: str, credit_cents: int | None) -> dic
             f"আপনার ডিপোজিট অনুমোদিত হয়েছে। ব্যালেন্সে {money.format_usd(d['credited_cents'])} যোগ হয়েছে।",
             f"Your deposit was approved. {money.format_usd(d['credited_cents'])} was added to your balance.",
             link="/wallet")
+        staff_events.record("deposit_approved", f"{staff_events.who_uid(d['uid'])} এর {money.format_usd(d['credited_cents'])} ডিপোজিট অ্যাপ্রুভ হয়েছে ({dep_id})",
+                            uid=d["uid"], ref=dep_id, cents=d["credited_cents"])
     return {"id": dep_id, "status": "approved", "credited_cents": d["credited_cents"]}
 
 
@@ -422,6 +435,8 @@ def mark_withdrawal_paid(wd_id: str, staff_id: str, payout_ref: str) -> dict:
             u.get("first_name") or "Player", u.get("player_id") or "", int(d["cents"]), d.get("method", "")))
     except Exception:                                            # noqa: BLE001
         log.exception("Channel post for withdrawal %s failed", wd_id)
+    staff_events.record("withdraw_paid", f"{staff_events.who_uid(d['uid'])} কে {money.format_usd(d['cents'])} পাঠানো হয়েছে ({wd_id})",
+                        uid=d["uid"], ref=wd_id, cents=d["cents"])
     return {"id": wd_id, "status": "paid"}
 
 
