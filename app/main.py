@@ -16,7 +16,7 @@ from app import keepalive
 from app.config import settings
 from app.routers import (auth, notifications, payments, proofs, referrals, staff_auth, staff_ops, staff_payments, staff_players,
                          staff_support, support, tournaments, wallet)
-from bot import bot as tg_bot
+from bot import admin_bot, bot as tg_bot
 from app.services.wallet import WalletError
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -39,6 +39,7 @@ async def lifespan(_: FastAPI):
     if have_db:
         if settings.bot_token and settings.webapp_url.startswith("https://"):
             await tg_bot.start()
+        await admin_bot.start()
     boot_email, boot_pw = os.environ.get("BOOTSTRAP_ADMIN_EMAIL", ""), os.environ.get("BOOTSTRAP_ADMIN_PASSWORD", "")
     if have_db and boot_email and boot_pw:
         from starlette.concurrency import run_in_threadpool
@@ -54,6 +55,7 @@ async def lifespan(_: FastAPI):
         keep.cancel()
     if have_db:
         await tg_bot.stop()
+        await admin_bot.stop()
 
 
 app = FastAPI(
@@ -79,8 +81,8 @@ _CSP = "; ".join([
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
     path = request.url.path
-    # The Mini App must be embeddable by Telegram clients; the private team dashboard must not be.
-    frame = "frame-ancestors 'none'" if path.startswith("/staff") else f"frame-ancestors {_TELEGRAM_FRAMES}"
+    # Both the player Mini App and the team panel (opened from the Admin bot) are shown inside Telegram.
+    frame = f"frame-ancestors {_TELEGRAM_FRAMES}"
     response.headers["Content-Security-Policy"] = f"{_CSP}; {frame}"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -122,6 +124,7 @@ app.include_router(staff_players.router)
 app.include_router(staff_payments.router)
 app.include_router(payments.router)
 app.include_router(tg_bot.router)
+app.include_router(admin_bot.router)
 # Next: the Mini App and team dashboard front-end files in /frontend.
 
 # Static Mini App frontend (added in the frontend batches). Mounted last so API routes win.
