@@ -71,6 +71,30 @@ async def login(body: LoginIn, request: Request):
         _raise(e)
 
 
+class TelegramIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    init_data: str = Field(min_length=10, max_length=4096)
+
+
+@router.post("/telegram", dependencies=[Depends(rate_limit_ip("staff_tg_login", 20, 600))])
+async def login_telegram(body: TelegramIn, request: Request):
+    """Sign in from the Admin bot's Mini App (initData is signed with ADMIN_BOT_TOKEN)."""
+    from app.config import settings
+    from app.core.telegram_auth import InitDataError, validate_init_data
+    from app.services import staff_events
+
+    if not settings.admin_bot_token:
+        raise HTTPException(503, "admin_bot_not_configured")
+    try:
+        tg = validate_init_data(body.init_data, settings.admin_bot_token, settings.initdata_max_age_seconds)
+    except InitDataError:
+        raise HTTPException(401, "invalid_init_data") from None
+    try:
+        return await run_in_threadpool(svc.login_telegram, tg.id, staff_events.owner_ids(), client_ip(request))
+    except StaffError as e:
+        _raise(e)
+
+
 @router.post("/logout")
 async def logout(staff: dict = Depends(current_staff)):
     await run_in_threadpool(svc.logout, staff["session_id"])
