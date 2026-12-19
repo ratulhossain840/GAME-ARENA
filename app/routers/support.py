@@ -45,7 +45,7 @@ async def _read_attachment(file: UploadFile | None) -> str | None:
 
 
 @router.get("/categories")
-def categories(_: dict = Depends(rate_limit_user("support_meta", 30, 60))):
+def categories(_: dict = Depends(rate_limit_user("support_meta", 30, 60, allow_inactive=True))):
     return {"categories": [
         {"id": "problem", "bn": "সমস্যা জানান", "en": "Report a Problem"},
         {"id": "technical", "bn": "প্রযুক্তিগত সমস্যা", "en": "Technical Issue"},
@@ -61,7 +61,7 @@ def categories(_: dict = Depends(rate_limit_user("support_meta", 30, 60))):
 async def create_ticket(
     category: str = Form(...), subject: str = Form(...), message: str = Form(...),
     attachment: UploadFile | None = File(None),
-    user: dict = Depends(rate_limit_user("ticket_create", 5, 600)),
+    user: dict = Depends(rate_limit_user("ticket_create", 5, 600, allow_inactive=True)),
 ):
     subject = clean_text(subject, 3, 120, "subject")
     message = clean_text(message, 10, 4000, "message")
@@ -74,12 +74,12 @@ async def create_ticket(
 
 
 @router.get("/tickets")
-def my_tickets(user: dict = Depends(rate_limit_user("ticket_list", 30, 60))):
+def my_tickets(user: dict = Depends(rate_limit_user("ticket_list", 30, 60, allow_inactive=True))):
     return {"tickets": support.list_tickets(user["uid"])}
 
 
 @router.get("/tickets/{code}")
-def conversation(code: str, user: dict = Depends(rate_limit_user("ticket_view", 60, 60))):
+def conversation(code: str, user: dict = Depends(rate_limit_user("ticket_view", 60, 60, allow_inactive=True))):
     try:
         return support.get_conversation(user["uid"], _check_code(code))
     except SupportError as e:
@@ -89,7 +89,7 @@ def conversation(code: str, user: dict = Depends(rate_limit_user("ticket_view", 
 @router.post("/tickets/{code}/reply")
 async def reply(
     code: str, message: str = Form(...), attachment: UploadFile | None = File(None),
-    user: dict = Depends(rate_limit_user("ticket_reply", 15, 300)),
+    user: dict = Depends(rate_limit_user("ticket_reply", 15, 300, allow_inactive=True)),
 ):
     message = clean_text(message, 1, 4000, "message")
     url = await _read_attachment(attachment)
