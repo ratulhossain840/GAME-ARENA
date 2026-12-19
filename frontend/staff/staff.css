@@ -107,4 +107,29 @@ input, select, textarea { min-height: 44px; }
   .topbar { padding-left: 18px; }
   .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
+}
+
+/* ───── red badges, activity feed, player list (dashboard update) ───── */
+.side a { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dot { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: #ff1f1f; color: #fff; font-size: 12px; font-weight: 700; line-height: 1; box-shadow: 0 0 0 2px rgba(255, 31, 31, .25); animation: dotpulse 1.8s ease-in-out infinite; }
+.side a[aria-current="page"] .dot { background: #fff; color: #b80c10; }
+@keyframes dotpulse { 0%, 100% { box-shadow: 0 0 0 2px rgba(255, 31, 31, .25); } 50% { box-shadow: 0 0 0 6px rgba(255, 31, 31, 0); } }
+.menu-btn { position: relative; }
+.menu-btn.has-alert::after { content: ""; position: absolute; top: 5px; right: 6px; width: 11px; height: 11px; border-radius: 50%; background: #ff1f1f; border: 2px solid var(--bg); }
+.stat--hot b { color: #ff5a5a; }
+.feed { display: grid; gap: 8px; }
+.feed__row { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: start; padding: 10px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); color: var(--text); text-decoration: none; }
+.feed__row--new { border-color: #ff3b3b; background: linear-gradient(160deg, #2e0a0c, var(--card)); position: relative; }
+.feed__row--new::before { content: ""; position: absolute; top: 8px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: #ff1f1f; }
+.feed__ico { font-size: 20px; line-height: 1.2; }
+.feed__body { display: grid; gap: 2px; min-width: 0; }
+.feed__body b { font-size: 13.5px; color: var(--blue); }
+.feed__body span { font-size: 14px; overflow-wrap: anywhere; }
+.feed__time { font-size: 12px; color: var(--muted); white-space: nowrap; padding-right: 14px; }
+.ulist { display: grid; gap: 4px; margin-bottom: 8px; }
+.ulist__name { font-weight: 700; color: var(--text); text-decoration: none; }
+.ulist--banned { border-color: #8a1c1c; background: linear-gradient(160deg, #2a0a0a, var(--card)); }
+.ulist__reason { font-size: 14px; padding: 6px 8px; border-radius: 8px; background: rgba(255, 60, 60, .1); }
+.badge.b-banned { background: #5a0f0f; border-color: #b91c1c; color: #ffb4b4; }
+.badge.b-suspended { background: #4a3a05; border-color: #b8860b; color: #ffe08a; }
+.badge.b-active { background: #0f3a1f; border-color: #15803d; color: #9df0b8; }
