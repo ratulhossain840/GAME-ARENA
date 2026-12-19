@@ -221,6 +221,7 @@ def list_accounts() -> list[dict]:
         d = s.to_dict()
         out.append({"id": s.id, "email": d["email"], "display_name": d["display_name"], "role": d["role"],
                     "is_active": d.get("is_active", True), "totp_enabled": bool(d.get("totp_enabled")),
+                    "telegram_id": d.get("telegram_id"),
                     "locked": bool(d.get("locked_until") and d["locked_until"] > datetime.now(timezone.utc))})
     out.sort(key=lambda x: (x["role"] != "management", x["display_name"].lower()))
     return out
@@ -231,8 +232,9 @@ def assignees() -> list[dict]:
             for a in list_accounts() if a["is_active"] and has_permission(a["role"], "tickets.reply")]
 
 
-def update_account(target_id: str, acting_id: str, role: str | None, is_active: bool | None) -> dict:
-    if target_id == acting_id:
+def update_account(target_id: str, acting_id: str, role: str | None, is_active: bool | None,
+                   telegram_id: int | None = None, clear_telegram: bool = False) -> dict:
+    if target_id == acting_id and (role is not None or is_active is not None):
         raise StaffError("cannot_change_own_account", 409)
     fs = db.get_db()
     ref = fs.collection(db.STAFF_ACCOUNTS).document(target_id)
@@ -247,6 +249,15 @@ def update_account(target_id: str, acting_id: str, role: str | None, is_active: 
         upd["role"] = role
     if is_active is not None:
         upd["is_active"] = is_active
+    if clear_telegram:
+        upd["telegram_id"] = None
+    elif telegram_id is not None:
+        if isinstance(telegram_id, bool) or not 10_000 <= telegram_id <= 9_999_999_999_999:
+            raise StaffError("invalid_telegram_id")
+        taken = next(iter(db.get_db().collection(db.STAFF_ACCOUNTS).where("telegram_id", "==", telegram_id).limit(2).stream()), None)
+        if taken is not None and taken.id != target_id:
+            raise StaffError("telegram_id_in_use", 409)
+        upd["telegram_id"] = telegram_id
     losing_manager = acc["role"] == "management" and (upd.get("role", "management") != "management"
                                                       or upd.get("is_active", True) is False)
     if losing_manager:
@@ -302,6 +313,13 @@ def login(email: str, password: str, code: str | None, ip: str | None) -> dict:
             _failed(ref, acc, ip)
         ref.update({"totp_last_step": step})
 
+    return _start_session(ref, acc, ip, "staff.login")
+
+
+def _start_session(ref, acc: dict, ip: str | None, audit_action: str, detail: dict | None = None) -> dict:
+    from firebase_admin import firestore
+
+    now = datetime.now(timezone.utc)
     ttl = settings.staff_session_minutes * 60
     sref = db.get_db().collection(db.STAFF_SESSIONS).document()
     expires = now + timedelta(seconds=ttl)
@@ -309,8 +327,30 @@ def login(email: str, password: str, code: str | None, ip: str | None) -> dict:
               "revoked": False, "ip": ip})
     ref.update({"failed_logins": 0, "locked_until": None, "last_login_at": firestore.SERVER_TIMESTAMP})
     staff = _public(ref.id, acc, sref.id)
-    audit(staff, "staff.login", "staff", ref.id, {}, ip)
+    audit(staff, audit_action, "staff", ref.id, detail or {}, ip)
     return {"token": create_staff_token(ref.id, sref.id, ttl), "expires_at": expires.isoformat(), "staff": staff}
+
+
+def login_telegram(tg_id: int, owner_ids: list[int], ip: str | None) -> dict:
+    """Sign-in from the Admin bot's Mini App. The caller has ALREADY verified Telegram's signature.
+    Allowed when (a) a staff account has this telegram_id, or (b) the id is in ADMIN_TELEGRAM_IDS
+    (the owner) - then the first active management account is used. Telegram itself is the second
+    factor here, so no password/2FA is asked."""
+    coll = db.get_db().collection(db.STAFF_ACCOUNTS)
+    hit = next(iter(coll.where("telegram_id", "==", tg_id).limit(1).stream()), None)
+    if hit is not None and not hit.to_dict().get("is_active", True):
+        hit = None
+    if hit is None and tg_id in owner_ids:
+        for s in coll.where("role", "==", "management").limit(20).stream():
+            if s.to_dict().get("is_active", True):
+                hit = s
+                break
+        if hit is None:
+            raise StaffError("no_staff_account", 409)
+    if hit is None:
+        audit(None, "staff.telegram_login_denied", "telegram", str(tg_id), {}, ip)
+        raise StaffError("not_authorized", 403)
+    return _start_session(hit.reference, hit.to_dict(), ip, "staff.login_telegram", {"telegram_id": tg_id})
 
 
 def authenticate_token(token: str) -> dict:
