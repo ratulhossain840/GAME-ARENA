@@ -42,6 +42,8 @@ USER_NOTES = "user_notes"               # private moderation notes
 DEPOSITS = "deposits"                   # doc id = D000123; reviewed by management
 WITHDRAWALS = "withdrawals"             # doc id = W000123
 PAYMENT_TXN_LOCKS = "payment_txn_locks" # doc id = {method}__{txn id}; one transaction id can be used once
+STAFF_EVENTS = "staff_events"           # activity feed for the team dashboard and the admin bot
+STAFF_STATS = "staff_stats"             # doc id = YYYY-MM-DD (Dhaka); daily counters
 
 
 @lru_cache(maxsize=1)
@@ -74,5 +76,22 @@ def next_sequence(name: str) -> int:
         value = (snap.to_dict() or {}).get("value", 0) + 1
         tx.set(ref, {"value": value})
         return value
+
+    return _bump(db.transaction())
+
+
+def reserve_sequence(name: str, count: int) -> int:
+    """Reserves `count` consecutive numbers in one transaction and returns the first (used for bulk creation)."""
+    from firebase_admin import firestore
+
+    db = get_db()
+    ref = db.collection(COUNTERS).document(name)
+
+    @firestore.transactional
+    def _bump(tx):
+        snap = ref.get(transaction=tx)
+        start = (snap.to_dict() or {}).get("value", 0) + 1
+        tx.set(ref, {"value": start + count - 1})
+        return start
 
     return _bump(db.transaction())
