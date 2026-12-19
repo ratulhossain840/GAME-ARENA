@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 
 from app import db
 from app.core import money
-from app.services import images, notifications, wallet
+from app.services import images, notifications, staff_events, wallet
 
 log = logging.getLogger("game_arena.proofs")
 
@@ -129,6 +129,8 @@ def submit(uid: int, match_code: str, result_type: str, kills: int, raw_image: b
         tx.set(pref, doc)
 
     _tx(fs.transaction())
+    staff_events.record("proof", f"{staff_events.who_uid(uid)} ম্যাচ {match_code} এর রেজাল্ট প্রুফ জমা দিয়েছে",
+                        uid=uid, ref=pid)
     return public_proof(pid, {**doc, "submitted_at": None})
 
 
