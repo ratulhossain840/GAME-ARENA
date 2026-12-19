@@ -41,7 +41,7 @@ def rate_limit_ip(name: str, limit: int, window_seconds: int):
     return _dep
 
 
-def current_user(authorization: str = Header(default="")) -> dict:
+def _load_user(authorization: str) -> dict:
     scheme, _, token = authorization.partition(" ")
     if scheme.lower() != "bearer" or not token:
         raise HTTPException(401, "not_authenticated")
@@ -65,13 +65,26 @@ def current_user(authorization: str = Header(default="")) -> dict:
         with _cache_lock:
             _cache[uid] = (now + USER_CACHE_SECONDS, user)
 
+    return user
+
+
+def current_user(authorization: str = Header(default="")) -> dict:
+    """The logged-in player. A banned or suspended account is refused everywhere except Support."""
+    user = _load_user(authorization)
     if user.get("status") != "active":
         raise HTTPException(403, f"account_{user.get('status', 'blocked')}")
     return user
 
 
-def rate_limit_user(name: str, limit: int, window_seconds: int):
-    def _dep(user: dict = Depends(current_user)) -> dict:
+def current_user_any_status(authorization: str = Header(default="")) -> dict:
+    """Same, but a banned/suspended player is let through. Used ONLY for Support, so they can still ask for help."""
+    return _load_user(authorization)
+
+
+def rate_limit_user(name: str, limit: int, window_seconds: int, allow_inactive: bool = False):
+    getter = current_user_any_status if allow_inactive else current_user
+
+    def _dep(user: dict = Depends(getter)) -> dict:
         ok, retry = limiter.hit(f"{name}:u:{user['uid']}", limit, window_seconds)
         if not ok:
             raise HTTPException(429, "too_many_requests", headers={"Retry-After": str(retry)})
