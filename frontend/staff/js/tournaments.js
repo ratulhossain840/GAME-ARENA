@@ -6,22 +6,34 @@
 
   S.view("tournaments", "Tournaments", "tournaments.read", function (root, args) {
     if (args[0]) { return detail(root, args[0]); }
-    var list = h("div");
-    var create = h("button", { class: "btn", type: "button", text: "+ New tournament", onclick: function () { openCreate(false); } });
+    var list = h("div"), tabsBox = h("div"), all = [];
+    var create = h("button", { class: "btn", type: "button", text: "+ ফ্রি ফায়ার টুর্নামেন্ট", onclick: function () { openCreate(false); } });
     var friday = h("button", { class: "btn btn--ghost", type: "button", text: "ফ্রি শুক্রবার টুর্নামেন্ট (৫০ জন)", onclick: function () { openCreate(true); } });
     var ludo1 = h("button", { class: "btn btn--ghost", type: "button", text: "🎲 লুডু কিং ম্যাচ (১টি)", onclick: function () { openLudo(false); } });
     var ludoN = h("button", { class: "btn btn--ghost", type: "button", text: "🎲 লুডু কিং — অনেকগুলো একসাথে", onclick: function () { openLudo(true); } });
-    S.fill(root, [S.can("tournaments.create") ? h("div", { class: "row" }, [create, friday, ludo1, ludoN]) : null, list]);
+    S.fill(root, [S.can("tournaments.create") ? h("div", { class: "row" }, [ludoN, ludo1, create, friday]) : null, tabsBox, list]);
+    var fStatus = S.tFilterStatus || "upcoming", fGame = S.tFilterGame || "all";
+    var ST_BN = { upcoming: "আসন্ন", live: "চলমান", completed: "শেষ", cancelled: "বাতিল", all: "সব" };
+    function drawTabs() {
+      var counts = {}; all.forEach(function (t) { if (fGame === "all" || t.game_id === fGame || (fGame === "freefire" && !t.game_id)) { counts[t.status] = (counts[t.status] || 0) + 1; } });
+      S.fill(tabsBox, [S.tabs([["all", "দুটোই"], ["ludo", "🎲 লুডু"], ["freefire", "🔥 ফ্রি ফায়ার"]], fGame, function (g) { fGame = S.tFilterGame = g; drawTabs(); draw(); }),
+        S.tabs(["upcoming", "live", "completed", "cancelled", "all"].map(function (k) { return [k, ST_BN[k] + (k !== "all" && counts[k] ? " (" + counts[k] + ")" : "")]; }), fStatus, function (st) { fStatus = S.tFilterStatus = st; drawTabs(); draw(); })]);
+    }
+    function draw() {
+      var rows = all.filter(function (t) {
+        return (fStatus === "all" || t.status === fStatus) && (fGame === "all" || (t.game_id || "freefire") === fGame);
+      });
+      rows.sort(function (x, y) { return fStatus === "upcoming" ? String(x.starts_at).localeCompare(String(y.starts_at)) : String(y.starts_at).localeCompare(String(x.starts_at)); });
+      S.fill(list, rows.length ? h("div", { class: "scroll" }, [h("table", {}, [h("tr", {}, ["আইডি", "গেম", "নাম", "অবস্থা", "জয়েন", "ফি", "পুরস্কার", "শুরু"].map(function (x) { return h("th", { text: x }); }))]
+        .concat(rows.map(function (t) {
+          var lu = t.game_id === "ludo";
+          return h("tr", {}, [h("td", {}, [h("a", { href: "#/tournaments/" + t.id, text: t.id })]), h("td", { text: lu ? "🎲 লুডু" : "🔥 ফ্রি ফায়ার" }), h("td", { text: t.title_bn || t.title_en }), h("td", {}, [S.badge(t.status, ST_BN[t.status])]),
+            h("td", { text: lu ? t.joined_count + "/" + t.player_count : t.joined_count + "/" + t.player_count + " (প্রতি রুমে)" }), h("td", { text: S.usd(t.entry_cents) }), h("td", { text: S.usd(lu ? (t.booyah_cents || t.prize_cents) : t.prize_cents) }), h("td", { text: S.dt(t.starts_at) })]);
+        })))]) : h("div", { class: "hint", style: "padding:14px", text: "এই ফিল্টারে কোনো ম্যাচ নেই।" }));
+    }
     async function load() {
-      S.fill(list, h("div", { class: "hint", text: "Loading…" }));
-      try {
-        var r = await S.get("/tournaments");
-        S.fill(list, r.items.length ? h("div", { class: "scroll" }, [h("table", {}, [h("tr", {}, ["ID", "Game", "Title", "Status", "Players", "Entry", "Prize", "Starts"].map(function (x) { return h("th", { text: x }); }))]
-          .concat(r.items.map(function (t) {
-            return h("tr", {}, [h("td", {}, [h("a", { href: "#/tournaments/" + t.id, text: t.id })]), h("td", { text: t.game_id === "ludo" ? "🎲 লুডু" : "🔥 ফ্রি ফায়ার" }), h("td", { text: t.title_en }), h("td", {}, [S.badge(t.status)]),
-              h("td", { text: t.game_id === "ludo" ? t.joined_count + "/" + t.player_count : t.joined_count + "/" + t.player_count + " (প্রতি রুমে)" }), h("td", { text: S.usd(t.entry_cents) }), h("td", { text: S.usd(t.prize_cents) }), h("td", { text: S.dt(t.starts_at) })]);
-          })))]) : h("div", { class: "hint", text: "No tournaments yet." }));
-      } catch (e) { S.fill(list, h("div", { class: "card", text: S.err(e) })); }
+      S.fill(list, h("div", { class: "hint", text: "লোড হচ্ছে…" }));
+      try { var r = await S.get("/tournaments"); all = r.items; drawTabs(); draw(); } catch (e) { S.fill(list, h("div", { class: "card", text: S.err(e) })); }
     }
     function nextFriday8pm() {
       // Friday 20:00 Bangladesh time, as a value for the datetime-local field (the browser's own clock is used for "today").
@@ -88,17 +100,10 @@
         if (!t) { S.fill(box, h("div", { class: "card", text: "Not found" })); return; }
         var p = await S.get("/tournaments/" + tid + "/participants");
         var tools = [], mgr = S.can("tournaments.manage");
-        if (mgr && (t.status === "upcoming" || t.status === "live")) {
-          tools.push(h("button", { class: "btn btn--ghost btn--sm", type: "button", text: "Change prices", onclick: async function () {
-            var f = t.game_id === "ludo"
-              ? [{ name: "prize_usd", label: "প্রথম স্থানের পুরস্কার $", value: S.usdInput(t.prize_cents) }]
-              : [{ name: "prize_usd", label: "Prize pool $", value: S.usdInput(t.prize_cents) }, { name: "kill_usd", label: "Per-kill $", value: S.usdInput(t.kill_cents) }, { name: "booyah_usd", label: "Booyah $", value: S.usdInput(t.booyah_cents) }];
-            if (t.status === "upcoming") { f.unshift({ name: "entry_usd", label: "Entry fee $", value: S.usdInput(t.entry_cents) }); }
-            var a = await S.ask({ title: "Change prices", text: "Players already joined keep the fee they paid (refunds use that).", fields: f, ok: "Save" });
-            if (!a) { return; }
-            if (t.game_id === "ludo") { a.booyah_usd = a.prize_usd; }          // Ludo: the winner gets the whole prize
-            try { await S.patch("/tournaments/" + tid + "/prices", a); S.toast("Saved", "ok"); load(); } catch (e) { S.toast(S.err(e), "error"); }
-          } }));
+        if (mgr && t.status === "upcoming") {
+          tools.push(h("button", { class: "btn btn--sm", type: "button", text: "✏️ এডিট করুন", onclick: function () { openEdit(t); } }));
+        } else if (t.status === "live") {
+          tools.push(h("span", { class: "hint", text: "ম্যাচ শুরু হয়ে গেছে, তাই আর কিছু বদলানো যায় না।" }));
         }
         if (mgr && t.status === "upcoming") { tools.push(statusBtn("Set LIVE", "live")); }
         if (mgr && t.status === "live") { tools.push(statusBtn("Mark completed", "completed")); }
@@ -129,6 +134,30 @@
                 h("td", { class: "mono", text: r.ff_uid || "—" }), h("td", { text: r.ff_name || r.telegram_name || "—" }), h("td", {}, [S.badge(r.status)])]);
             })))]) : null]);
       } catch (e) { S.fill(box, h("div", { class: "card", text: S.err(e) })); }
+    }
+    function dhakaLocal(iso) { return new Date(new Date(iso).getTime() + 6 * 3600 * 1000).toISOString().slice(0, 16); }
+    async function openEdit(t) {
+      var lu = t.game_id === "ludo", fresh = !t.joined_count;
+      var f = [{ name: "title_bn", label: "নাম (বাংলা)", value: t.title_bn || "" }, { name: "title_en", label: "নাম (English)", value: t.title_en || "" },
+        { name: "starts", label: "শুরুর সময় (বাংলাদেশ সময়)", type: "datetime-local", value: dhakaLocal(t.starts_at), hint: "সময় বদলালে জয়েন করা প্লেয়াররা বটে নতুন সময় জানতে পারবে, রুম আইডি দেখার সময়ও বদলে যাবে।" },
+        { name: "entry_usd", label: "জয়েন ফি ($)", value: S.usdInput(t.entry_cents), hint: lu ? "৳১০০ = 0.77" : "যারা আগে জয়েন করেছে তারা যা দিয়েছে সেটাই ফেরত পাবে।" }];
+      if (lu) { f.push({ name: "prize_usd", label: "প্রথম স্থানের পুরস্কার ($)", value: S.usdInput(t.booyah_cents || t.prize_cents), hint: "৳৩০০ = 2.31" }); }
+      else {
+        f.push({ name: "prize_usd", label: "মোট পুরস্কার ($)", value: S.usdInput(t.prize_cents) }, { name: "kill_usd", label: "প্রতি কিল ($)", value: S.usdInput(t.kill_cents) }, { name: "booyah_usd", label: "বুইয়া ($)", value: S.usdInput(t.booyah_cents) });
+        if (fresh) { f.push({ name: "player_count", label: "প্রতি রুমে প্লেয়ার", value: String(t.player_count) }, { name: "max_rooms", label: "সর্বোচ্চ রুম", value: String(t.max_rooms || 1) }); }
+      }
+      f.push({ name: "rules_bn", label: "বিশেষ নিয়ম (বাংলা)", type: "textarea", value: t.rules_bn || "" }, { name: "rules_en", label: "Special rules (English)", type: "textarea", value: t.rules_en || "" });
+      var a = await S.ask({ title: "ম্যাচ এডিট — " + t.id, text: "ম্যাচ শুরু (LIVE) হওয়ার আগে পর্যন্ত সবকিছু বদলানো যাবে।" + (fresh ? "" : " কেউ জয়েন করে ফেলেছে, তাই প্লেয়ার/রুম সংখ্যা বদলানো যাবে না।"), fields: f, ok: "সেভ করুন" });
+      if (!a) { return; }
+      var body = {};
+      ["title_bn", "title_en", "rules_bn", "rules_en"].forEach(function (k) { if (a[k] !== undefined && a[k] !== (t[k] || "")) { body[k] = a[k]; } });
+      if (a.starts && a.starts !== dhakaLocal(t.starts_at)) { body.starts_at = a.starts + ":00+06:00"; }
+      var money = { entry_usd: t.entry_cents, prize_usd: lu ? (t.booyah_cents || t.prize_cents) : t.prize_cents, kill_usd: t.kill_cents, booyah_usd: t.booyah_cents };
+      Object.keys(money).forEach(function (k) { if (a[k] !== undefined && a[k] !== S.usdInput(money[k])) { body[k] = a[k]; } });
+      if (a.player_count !== undefined && Number(a.player_count) !== t.player_count) { body.player_count = Number(a.player_count); }
+      if (a.max_rooms !== undefined && Number(a.max_rooms) !== (t.max_rooms || 1)) { body.max_rooms = Number(a.max_rooms); }
+      if (!Object.keys(body).length) { S.toast("কিছু বদলায়নি", "error"); return; }
+      try { await S.patch("/tournaments/" + t.id, body); S.toast("সেভ হয়েছে", "ok"); load(); } catch (e) { S.toast(S.err(e), "error"); }
     }
     function roomCard(r) {
       return h("div", { class: "card" }, [h("div", { class: "row" }, [h("b", { text: "Room " + r.room_no + " · " + r.match_code }), S.badge(r.status), h("span", { class: "hint", text: r.filled + "/" + r.capacity }),
