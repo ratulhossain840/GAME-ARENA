@@ -72,11 +72,10 @@ def test_a_ludo_match_holds_exactly_four_players():
     assert e.value.code == "already_joined"
 
 
-def test_ludo_name_comes_from_telegram():
-    assert T.ludo_name({"first_name": "রাতুল <b>", "username": "x"}, 5) == "রাতুল b"
-    assert T.ludo_name({"username": "ratul"}, 5) == "ratul"
-    assert T.ludo_name({}, 5) == "Player 5"
-    assert len(T.ludo_name({"first_name": "a" * 80}, 5)) == 30
+def test_ludo_name_is_typed_cleaned_and_required():
+    assert T.clean_ff_name("  রাতুল   <b>King ") == "রাতুল bKing"
+    with pytest.raises(T.TournamentError):
+        T.clean_ff_name("a")
 
 
 def test_ludo_money_shows_as_whole_taka():
@@ -153,36 +152,13 @@ def test_ludo_default_rules_exist_and_differ_from_free_fire():
     assert "৫ মিনিট" in appconfig.TEXT_DEFAULTS["ludo_rules_bn"]
 
 
-# ───────────── creating matches (fake database) ─────────────
-class _Doc:
-    def __init__(self, store, key): self.store, self.key = store, key
-    def set(self, data): self.store[self.key] = data
-
-
-class _Col:
-    def __init__(self, store): self.store = store
-    def document(self, key): return _Doc(self.store, key)
-
-
-class _FS:
-    def __init__(self): self.store = {}
-    def collection(self, name): return _Col(self.store)
+# ───────────── creating matches (in-memory Firestore) ─────────────
+import fakefs
 
 
 @pytest.fixture
 def fake_db(monkeypatch):
-    import sys
-    import types
-    fa = types.ModuleType("firebase_admin")
-    fa.firestore = types.SimpleNamespace(SERVER_TIMESTAMP="TS")
-    monkeypatch.setitem(sys.modules, "firebase_admin", fa)
-    fs, n = _FS(), {"i": 0}
-    monkeypatch.setattr(T.db, "get_db", lambda: fs)
-
-    def seq(name):
-        n["i"] += 1
-        return n["i"]
-    monkeypatch.setattr(T.db, "next_sequence", seq)
+    fs = fakefs.install(monkeypatch, T)
     sent = []
     monkeypatch.setattr(T, "_announce_new", lambda tid, data: sent.append(("one", tid)))
     monkeypatch.setattr(T, "_announce_batch", lambda ids, data, count, interval_minutes: sent.append(("batch", list(ids), count)))
@@ -198,24 +174,26 @@ def _data(**kw):
 def test_ludo_match_is_forced_to_four_players_one_room_winner_only(fake_db):
     fs, _ = fake_db
     tid = T.create_tournament("staff1", _data())
-    d = fs.store[tid]
+    d = fs.data["tournaments"][tid]
     assert (d["game_id"], d["player_count"], d["max_rooms"], d["kill_cents"], d["booyah_cents"]) == ("ludo", 4, 1, 0, 231)
 
 
 def test_bulk_creates_fifty_matches_with_one_summary(fake_db):
     fs, sent = fake_db
     r = T.create_many("staff1", _data(), 50, 15)
-    assert len(r["created"]) == 50 and r["stopped_because"] is None
-    docs = [fs.store[i] for i in r["created"]]
+    assert len(r["created"]) == 50 and r["stopped_because"] is None and len(set(r["created"])) == 50
+    docs = [fs.data["tournaments"][i] for i in r["created"]]
     assert docs[1]["starts_at"] - docs[0]["starts_at"] == timedelta(minutes=15)
     assert docs[49]["starts_at"] - docs[0]["starts_at"] == timedelta(minutes=15 * 49)
     assert docs[0]["title_bn"].endswith(" ১") and docs[49]["title_bn"].endswith(" ৫০") and docs[49]["title_en"].endswith(" 50")
     assert all(d["game_id"] == "ludo" and d["max_rooms"] == 1 and d["player_count"] == 4 for d in docs)
     assert sent == [("batch", r["created"], 50)]                 # ONE summary, no per-match notice
+    again = T.create_many("staff1", _data(), 3, 10)              # the next batch continues the numbering
+    assert again["created"][0] == f"T{51:05d}"
 
 
 def test_bulk_with_a_start_time_that_is_too_soon_creates_nothing(fake_db):
     fs, sent = fake_db
     with pytest.raises(T.TournamentError) as e:
         T.create_many("staff1", _data(starts_at=NOW + timedelta(minutes=2)), 5, 15)
-    assert e.value.code == "start_time_too_soon" and not fs.store and not sent
+    assert e.value.code == "start_time_too_soon" and not fs.data.get("tournaments") and not sent
