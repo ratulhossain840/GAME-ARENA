@@ -32,7 +32,7 @@ from datetime import datetime, timedelta, timezone
 from app import db
 from app.config import settings
 from app.core import money
-from app.services import notifications, wallet
+from app.services import notifications, staff_events, wallet
 
 log = logging.getLogger("game_arena.tournaments")
 
@@ -243,13 +243,15 @@ def my_registrations(uid: int) -> list[dict]:
 
 # ───────────── joining ─────────────
 def _join_tx(fs, uid: int, tid: str, ff_uid: str | None, ff_name: str | None, entry: int) -> dict:
-    """ff_uid / ff_name are None for Ludo: the UID is not used and the name comes from the Telegram account."""
+    """Free Fire: ff_uid + ff_name typed by the player. Ludo: ff_uid is None and ff_name is the typed Ludo King
+    profile name (or ID); the same name cannot be used twice inside one match, so nobody can pose as another player."""
     from firebase_admin import firestore
 
     tref = fs.collection(db.TOURNAMENTS).document(tid)
     pref = fs.collection(db.TOURNAMENT_PLAYERS).document(f"{tid}__{uid}")
     lref = fs.collection(db.FF_UID_LOCKS).document(ff_uid) if ff_uid else None
     uref = fs.collection(db.USERS).document(str(uid))
+    nref = fs.collection("ludo_name_locks").document(f"{tid}__{_name_key(ff_name or '')}")
 
     @firestore.transactional
     def _run(tx):
@@ -264,6 +266,9 @@ def _join_tx(fs, uid: int, tid: str, ff_uid: str | None, ff_name: str | None, en
         uses_uid = GAMES[game]["needs_uid"]
         if uses_uid and not ff_uid:
             raise TournamentError("invalid_ff_uid")
+        if not uses_uid and not ff_name:
+            raise TournamentError("invalid_ff_name")
+        n_snap = nref.get(transaction=tx) if not uses_uid else None
         l_snap = lref.get(transaction=tx) if (uses_uid and lref is not None) else None
         u_snap = uref.get(transaction=tx)
         udata = u_snap.to_dict() or {}
@@ -271,8 +276,8 @@ def _join_tx(fs, uid: int, tid: str, ff_uid: str | None, ff_name: str | None, en
             t, datetime.now(timezone.utc), uid=uid, ff_uid=ff_uid, already_joined=p_snap.exists,
             lock_owner=(l_snap.to_dict().get("uid") if (l_snap is not None and l_snap.exists) else None),
             bound_ff_uid=udata.get("ff_uid"))
-        if not uses_uid:
-            ff_uid, ff_name = None, ludo_name(udata, uid)
+        if n_snap is not None and n_snap.exists and (n_snap.to_dict() or {}).get("uid") != uid:
+            raise TournamentError("ludo_name_taken_in_this_match", 409)
         room_no, slot, cap = plan["room_no"], plan["slot"], plan["capacity"]
         room_code, match_code = f"{tid}-R{room_no}", f"M-{tid}-{room_no}"
         room_ref = fs.collection(db.GAME_ROOMS).document(room_code)
@@ -296,9 +301,17 @@ def _join_tx(fs, uid: int, tid: str, ff_uid: str | None, ff_name: str | None, en
             if not l_snap.exists:
                 tx.set(lref, {"uid": uid, "first_seen": now})
             tx.update(uref, {"ff_uid": ff_uid})
+        else:
+            tx.set(nref, {"uid": uid, "name": ff_name, "tournament_id": tid, "created_at": now})
         return {"room_no": room_no, "slot_no": slot, "room_code": room_code, "match_code": match_code}
 
     return _run(fs.transaction())
+
+
+def _name_key(name: str) -> str:
+    import hashlib
+    norm = re.sub(r"\s+", "", name).casefold()
+    return hashlib.sha1(norm.encode("utf-8")).hexdigest()[:20]
 
 
 def join(uid: int, tid: str, ff_uid_raw: str | None = None, ff_name_raw: str | None = None) -> dict:
@@ -312,8 +325,8 @@ def join(uid: int, tid: str, ff_uid_raw: str | None = None, ff_name_raw: str | N
         if not FF_UID_RE.match(ff_uid):
             raise TournamentError("invalid_ff_uid")
         ff_name = clean_ff_name(ff_name_raw or "")
-    else:                                                     # Ludo: nothing to type, the Telegram identity is used
-        ff_uid, ff_name = None, None
+    else:                                                     # Ludo: no UID; the player types the Ludo King profile name/ID
+        ff_uid, ff_name = None, clean_ff_name(ff_name_raw or "")
     if t["status"] != "upcoming" or datetime.now(timezone.utc) >= t["starts_at"]:
         raise TournamentError("registration_closed", 409)
     entry = int(t.get("entry_cents", 0))
@@ -338,6 +351,9 @@ def join(uid: int, tid: str, ff_uid_raw: str | None = None, ff_name_raw: str | N
         f"ম্যাচ আইডি: {result['match_code']}।",
         f"You are registered for {t['title_en']} in room {result['room_no']}, slot {result['slot_no']}. "
         f"Match ID: {result['match_code']}.", link=f"/tournaments/{tid}")
+    label = f"লুডু নাম: {ff_name}" if game_of(t) == "ludo" else f"UID {ff_uid}"
+    staff_events.record("join", f"{staff_events.who_uid(uid)} → {t['title_bn']} ({tid}), ম্যাচ {result['match_code']}, {label}",
+                        uid=uid, ref=tid, cents=entry)
     return result
 
 
@@ -365,9 +381,8 @@ def room_for_user(uid: int, tid: str) -> dict:
 
 
 # ───────────── staff operations (permission checks happen in the staff router) ─────────────
-def create_tournament(staff_id: str, data: dict, announce: bool = True) -> str:
-    from firebase_admin import firestore
-
+def _prepare(data: dict) -> dict:
+    """Validates and normalises one tournament's input (shared by single and bulk creation)."""
     game = data.get("game_id", "freefire")
     if game not in GAMES:
         raise TournamentError("invalid_game")
@@ -380,15 +395,27 @@ def create_tournament(staff_id: str, data: dict, announce: bool = True) -> str:
         raise TournamentError("invalid_player_count")
     if data["starts_at"] <= datetime.now(timezone.utc) + timedelta(minutes=5):
         raise TournamentError("start_time_too_soon")
-    tid = f"T{db.next_sequence('tournament'):05d}"
-    db.get_db().collection(db.TOURNAMENTS).document(tid).set({
-        "game_id": game, "title_bn": data["title_bn"], "title_en": data["title_en"],
+    data["game_id"] = game
+    return data
+
+
+def _doc(staff_id: str, data: dict) -> dict:
+    from firebase_admin import firestore
+
+    return {
+        "game_id": data["game_id"], "title_bn": data["title_bn"], "title_en": data["title_en"],
         "player_count": data["player_count"], "entry_cents": int(data.get("entry_cents", 0)),
         "prize_cents": int(data.get("prize_cents", 0)), "kill_cents": int(data.get("kill_cents", 0)),
         "booyah_cents": int(data.get("booyah_cents", 0)), "rules_bn": data.get("rules_bn", ""),
         "rules_en": data.get("rules_en", ""), "starts_at": data["starts_at"], "status": "upcoming",
         "joined_count": 0, "max_rooms": int(data.get("max_rooms", 25)), "reminder_sent": False,
-        "created_by": staff_id, "created_at": firestore.SERVER_TIMESTAMP})
+        "created_by": staff_id, "created_at": firestore.SERVER_TIMESTAMP}
+
+
+def create_tournament(staff_id: str, data: dict, announce: bool = True) -> str:
+    data = _prepare(data)
+    tid = f"T{db.next_sequence('tournament'):05d}"
+    db.get_db().collection(db.TOURNAMENTS).document(tid).set(_doc(staff_id, data))
     _cache.clear()
     if announce:
         _announce_new(tid, data)
@@ -396,8 +423,9 @@ def create_tournament(staff_id: str, data: dict, announce: bool = True) -> str:
 
 
 def create_many(staff_id: str, data: dict, count: int, interval_minutes: int) -> dict:
-    """Ludo only: creates `count` matches, the first at data['starts_at'] and each next one `interval_minutes`
-    later. Players and the channel get ONE summary notice, not one per match."""
+    """Ludo only: creates `count` matches (one reserved ID range + ONE batched write), the first at
+    data['starts_at'] and each next one `interval_minutes` later. Players and the channel get ONE summary
+    notice, not one per match. All-or-nothing: a bad input creates nothing."""
     if data.get("game_id") != "ludo":
         raise TournamentError("bulk_is_for_ludo_only")
     if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= LUDO_MAX_BATCH:
@@ -405,29 +433,25 @@ def create_many(staff_id: str, data: dict, count: int, interval_minutes: int) ->
     if isinstance(interval_minutes, bool) or not isinstance(interval_minutes, int) or not 1 <= interval_minutes <= 240:
         raise TournamentError("invalid_interval")
     first = data["starts_at"]
-    ids: list[str] = []
-    last_err = None
+    rows = []
     for n in range(count):
         one = dict(data)
         one["starts_at"] = first + timedelta(minutes=interval_minutes * n)
         one["title_bn"] = f"{data['title_bn']} {_bn_num(n + 1)}"
         one["title_en"] = f"{data['title_en']} {n + 1}"
-        try:
-            ids.append(create_tournament(staff_id, one, announce=False))
-        except TournamentError as e:
-            if not ids:
-                raise                                          # nothing was created: tell staff why
-            last_err = e.code
-            break
-        except Exception:                                      # noqa: BLE001
-            if not ids:
-                raise
-            log.exception("Bulk create stopped after %s matches", len(ids))
-            last_err = "create_failed"
-            break
-    if ids:
-        _announce_batch(ids, data, count=len(ids), interval_minutes=interval_minutes)
-    return {"created": ids, "requested": count, "stopped_because": last_err}
+        rows.append(_prepare(one))                              # validates everything BEFORE anything is written
+    fs = db.get_db()
+    start = db.reserve_sequence("tournament", count)
+    batch = fs.batch()
+    ids = []
+    for i, row in enumerate(rows):
+        tid = f"T{start + i:05d}"
+        ids.append(tid)
+        batch.set(fs.collection(db.TOURNAMENTS).document(tid), _doc(staff_id, row))
+    batch.commit()
+    _cache.clear()
+    _announce_batch(ids, data, count=len(ids), interval_minutes=interval_minutes)
+    return {"created": ids, "requested": count, "stopped_because": None}
 
 
 def _bn_num(n) -> str:
@@ -657,7 +681,8 @@ def list_all_for_staff(limit: int = 100) -> list[dict]:
     out = []
     for s in q.stream():
         d = s.to_dict()
-        out.append({**public_tournament(s.id, d), "cancel_reason": d.get("cancel_reason")})
+        out.append({**public_tournament(s.id, d), "cancel_reason": d.get("cancel_reason"),
+                    "max_rooms": d.get("max_rooms"), "rules_bn": d.get("rules_bn", ""), "rules_en": d.get("rules_en", "")})
     return out
 
 
@@ -675,26 +700,74 @@ def rooms_for_staff(tid: str) -> list[dict]:
 MONEY_FIELDS = ("entry_cents", "prize_cents", "kill_cents", "booyah_cents")
 
 
-def update_prices(tid: str, changes: dict) -> dict:
-    """Staff change entry fee / prize pool / per-kill and Booyah rewards. Allowed only before the match
-    starts being decided (upcoming or live). Players who already joined keep what they paid (entry_paid),
-    so a later cancel refunds each of them exactly."""
+EDIT_TEXT_FIELDS = ("title_bn", "title_en", "rules_bn", "rules_en")
+
+
+def update_tournament(tid: str, changes: dict) -> dict:
+    """Staff edit a match. Allowed ONLY while it is still 'upcoming': once the match is live, finished or
+    cancelled nothing can be changed. Players who already joined keep what they paid (entry_paid), so a later
+    cancel refunds each of them exactly. Changing the start time moves the room reveal and re-sends the reminder.
+    The number of players and rooms can only change while nobody has joined yet (rooms are created at the first join)."""
     ref = db.get_db().collection(db.TOURNAMENTS).document(tid)
     snap = ref.get()
     if not snap.exists:
         raise TournamentError("tournament_not_found", 404)
     t = snap.to_dict()
-    if t["status"] not in ("upcoming", "live"):
-        raise TournamentError("tournament_not_editable", 409)
-    clean = {}
+    if t["status"] != "upcoming":
+        raise TournamentError("tournament_not_editable", 409)       # live / completed / cancelled: locked
+    game = game_of(t)
+    clean: dict = {}
     for k, v in changes.items():
-        if k not in MONEY_FIELDS or isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= money.MAX_CENTS:
-            raise TournamentError("invalid_amount")
-        clean[k] = v
-    if "entry_cents" in clean and t["status"] != "upcoming":
-        raise TournamentError("entry_fee_locked", 409)
+        if v is None:
+            continue
+        if k in MONEY_FIELDS:
+            if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= money.MAX_CENTS:
+                raise TournamentError("invalid_amount")
+            clean[k] = v
+        elif k in EDIT_TEXT_FIELDS:
+            if not isinstance(v, str) or len(v) > 4000 or (k.startswith("title") and not 3 <= len(v.strip()) <= 80):
+                raise TournamentError("invalid_text")
+            clean[k] = v.strip()
+        elif k == "starts_at":
+            if not isinstance(v, datetime) or v <= datetime.now(timezone.utc) + timedelta(minutes=5):
+                raise TournamentError("start_time_too_soon")
+            clean[k] = v
+        elif k in ("player_count", "max_rooms"):
+            if game == "ludo":
+                continue                                            # a Ludo match is always 4 players, one room
+            if int(t.get("joined_count", 0)) > 0:
+                raise TournamentError("players_already_joined", 409)
+            lo, hi = (MIN_PLAYERS, MAX_PLAYERS) if k == "player_count" else (1, 100)
+            if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+                raise TournamentError("invalid_player_count")
+            clean[k] = v
+        else:
+            raise TournamentError("invalid_field")
+    if game == "ludo":
+        if "prize_cents" in clean and "booyah_cents" not in clean:
+            clean["booyah_cents"] = clean["prize_cents"]            # the winner gets the whole prize
+        clean.pop("kill_cents", None)
     if not clean:
         raise TournamentError("nothing_to_change")
     ref.update(clean)
     _cache.clear()
-    return {k: clean[k] for k in clean}
+    fs = db.get_db()
+    if "starts_at" in clean:
+        new_start = clean["starts_at"]
+        ref.update({"reminder_sent": False})
+        for r in fs.collection(db.GAME_ROOMS).where("tournament_id", "==", tid).stream():
+            r.reference.update({"reveal_at": reveal_time(new_start, game)})
+        for m in fs.collection(db.MATCHES).where("tournament_id", "==", tid).stream():
+            m.reference.update({"scheduled_at": new_start})
+        try:
+            from app.services import channel
+
+            title = clean.get("title_bn", t["title_bn"])
+            title_en = clean.get("title_en", t["title_en"])
+            _notify_participants(
+                tid, "tournament", "ম্যাচের সময় বদলেছে", "Match time changed",
+                f"{title}-এর নতুন সময়: {channel.bn_date(new_start)}, {channel.bn_time(new_start)} (বাংলাদেশ সময়)।",
+                f"New start time of {title_en}: {channel.en_when(new_start)}.")
+        except Exception:                                           # noqa: BLE001
+            log.exception("Time-change notice for %s failed", tid)
+    return {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in clean.items()}
