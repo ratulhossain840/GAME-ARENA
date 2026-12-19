@@ -157,7 +157,7 @@
       "tour.g.freefire": "ফ্রি ফায়ার", "tour.g.ludo": "লুডু কিং",
       "tour.ludoPrize": "প্রথম স্থান", "tour.seatsLeft": "ফাঁকা সিট {n}টি", "tour.perMatch": "ম্যাচে খেলোয়াড়",
       "tour.ludoNote": "লুডু কিং: ম্যাচে ৪ জন খেলবে। শুধু প্রথম স্থান অধিকারী পুরস্কার পাবেন, অন্য কেউ কিছু পাবেন না।",
-      "tour.l1": "জয়েন করলে জয়েন ফি আপনার ব্যালেন্স থেকে কেটে নেওয়া হবে। UID বা নাম লিখতে হবে না, আপনার টেলিগ্রাম আইডিই ব্যবহার হবে।",
+      "tour.l1": "জয়েন করার সময় আপনার Ludo King প্রোফাইলের নাম (বা আইডি) লিখবেন। জয়েন ফি আপনার ব্যালেন্স থেকে কেটে নেওয়া হবে।",
       "tour.l2": "ম্যাচ শুরুর {m} মিনিট আগে এই পেজে রুম আইডি দেখা যাবে। পাসওয়ার্ড লাগে না। নোটিফিকেশনও যাবে।",
       "tour.l3": "Ludo King অ্যাপে রুম আইডি দিয়ে ঢুকে ঠিক সময়ে ম্যাচ খেলুন।",
       "tour.l4": "ম্যাচ শেষে যিনি প্রথম হবেন, তিনি {p} মিনিটের মধ্যে এই পেজে জয়ের স্কিনশট জমা দেবেন। দেরিতে জমা নেওয়া হবে না।",
@@ -166,9 +166,11 @@
       "tour.roomSoonBodyLudo": "ম্যাচ শুরুর {m} মিনিট আগে এখানে রুম আইডি দেখা যাবে। তখন কপি করে Ludo King-এ রুমে ঢুকবেন।",
       "tour.rulesCheckLudo": "আমি সব নিয়ম পড়েছি এবং মানতে রাজি। জিতলে ম্যাচ শেষের {p} মিনিটের মধ্যে স্কিনশট জমা না দিলে পুরস্কার পাব না, এটাও জানি।",
       "tour.chargeLudo": "জয়েন করলে আপনার ব্যালেন্স থেকে {fee} ({usd}) কাটা হবে।",
-      "tour.joinLudoNote": "আপনার টেলিগ্রাম আইডি দিয়েই জয়েন হবে। আলাদা কিছু লিখতে হবে না।",
+      "tour.joinLudoNote": "Ludo King অ্যাপে আপনার প্রোফাইলে যে নাম দেখা যায় ঠিক সেটাই লিখুন। জিতলে স্কিনশটের নামের সাথে মিল থাকতে হবে, নইলে পুরস্কার মিলবে না।",
+      "tour.ludoName": "Ludo King প্রোফাইলের নাম (বা আইডি)", "tour.ludoNameHint": "যেমন: Rafi King। এক ম্যাচে একই নাম দুজন দিতে পারবে না।",
+      "err.ludo_name_taken_in_this_match": "এই নামে এই ম্যাচে আরেকজন জয়েন করেছেন। আপনার নিজের Ludo নামটি লিখুন।",
       "tour.lproof": "বিজয়ীর স্কিনশট জমা দিন",
-      "tour.lproofHint": "ম্যাচে যিনি প্রথম হয়েছেন শুধু তিনিই স্কিনশট জমা দেবেন। টিম যাচাই করে পুরস্কার দেবে।",
+      "tour.lproofHint": "ম্যাচে যিনি প্রথম হয়েছেন শুধু তিনিই স্কিনশট জমা দেবেন। স্কিনশটে জয়ের স্ক্রিন ও আপনার জয়েনের সময় দেওয়া নাম দেখা যেতে হবে। টিম মিলিয়ে দেখে পুরস্কার দেবে।",
       "tour.r.win": "বিজয়ী", "tour.noMatches": "এই গেমে এখন কোনো ম্যাচ নেই।",
       "err.winner_already_paid": "এই ম্যাচের বিজয়ী ঠিক হয়ে গেছে।",
       "err.invalid_credentials": "রুমের তথ্য সঠিক নয়।"
@@ -177,7 +179,7 @@
       "tour.g.freefire": "Free Fire", "tour.g.ludo": "Ludo King",
       "tour.ludoPrize": "First place", "tour.seatsLeft": "{n} seats left", "tour.perMatch": "Players per match",
       "tour.ludoNote": "Ludo King: 4 players per match. Only the first place wins a prize; nobody else gets anything.",
-      "tour.l1": "When you join, the entry fee is taken from your balance. No UID or name to type: your Telegram identity is used.",
+      "tour.l1": "When you join you type your Ludo King profile name (or ID). The entry fee is taken from your balance.",
       "tour.l2": "{m} minutes before the match starts, the Room ID appears on this page. No password is needed. You also get a notification.",
       "tour.l3": "Enter the room with the Room ID in the Ludo King app and play on time.",
       "tour.l4": "After the match, the winner submits the winning screenshot on this page within {p} minutes. Late proofs are not accepted.",
@@ -186,9 +188,11 @@
       "tour.roomSoonBodyLudo": "It appears here {m} minutes before the match starts. Then copy it and enter the room in Ludo King.",
       "tour.rulesCheckLudo": "I have read and accept all the rules. I also know that if I win I get no prize unless I submit my screenshot within {p} minutes after the match ends.",
       "tour.chargeLudo": "{fee} ({usd}) will be taken from your balance when you join.",
-      "tour.joinLudoNote": "You join with your Telegram identity. Nothing else to type.",
+      "tour.joinLudoNote": "Type exactly the name shown on your Ludo King profile. If you win, the name on your screenshot must match, or no prize is paid.",
+      "tour.ludoName": "Ludo King profile name (or ID)", "tour.ludoNameHint": "Example: Rafi King. Two players cannot use the same name in one match.",
+      "err.ludo_name_taken_in_this_match": "Another player in this match already used this name. Type your own Ludo name.",
       "tour.lproof": "Submit the winner screenshot",
-      "tour.lproofHint": "Only the player who finished first submits a screenshot. The team verifies it before the prize is paid.",
+      "tour.lproofHint": "Only the player who finished first submits a screenshot. It must show the winning screen and the name you gave when joining. The team verifies it before the prize is paid.",
       "tour.r.win": "Winner", "tour.noMatches": "No matches for this game right now.",
       "err.winner_already_paid": "The winner of this match is already decided.",
       "err.invalid_credentials": "Invalid room details."
@@ -275,7 +279,9 @@
 
   function rulesList(text) {
     var lines = String(text || "").split("\n").map(function (l) { return l.trim(); }).filter(Boolean);
-    return lines.length ? h("ul", { class: "rule-list" }, lines.map(function (l) { return h("li", { text: l }); })) : null;
+    return lines.length ? h("ul", { class: "rule-list" }, lines.map(function (l) {
+      return l.indexOf("## ") === 0 ? h("li", { class: "rule-head", text: l.slice(3) }) : h("li", { text: l });
+    })) : null;
   }
 
   // ───────────── join form ─────────────
@@ -285,12 +291,14 @@
     var name = h("input", { type: "text", maxlength: "30", autocomplete: "off" });
     var rules = h("input", { type: "checkbox", id: "rulesCk" });
     var ludo = isLudo(x);
+    if (ludo) { try { name.value = localStorage.getItem("ga_ludo_name") || ""; } catch (e) { /* ignore */ } }
     var ok = h("button", { class: "btn btn--block", type: "button", text: x.entry_cents > 0 ? t("tour.confirm") + " · " + money(x, x.entry_cents) : t("tour.confirm") });
     var cancel = h("button", { class: "btn btn--ghost btn--block", type: "button", text: t("tour.cancel") });
     var modal = h("div", { class: "modal" }, [h("div", { class: "modal__box", role: "dialog", "aria-modal": "true" }, [
       h("h2", { class: "modal__title", text: t("tour.joinTitle") }),
       h("div", { class: "modal__body" }, [
         ludo ? h("div", { class: "info-box", text: t("tour.joinLudoNote") }) : GA.field(t("tour.uid"), uid, t("tour.uidHint")),
+        ludo ? GA.field(t("tour.ludoName"), name, t("tour.ludoNameHint")) : null,
         ludo ? null : GA.field(t("tour.uid2"), uid2),
         ludo ? null : GA.field(t("tour.name"), name),
         h("div", { class: "section__title", text: t("tour.rulesAll") }),
@@ -310,10 +318,12 @@
         if (a !== b) { GA.toast(t("err.ff_uid_confirmation_mismatch"), "error"); return; }
         if (name.value.trim().length < 2) { GA.toast(t("err.invalid_ff_name"), "error"); return; }
       }
+      if (ludo && name.value.trim().length < 2) { GA.toast(t("err.invalid_ff_name"), "error"); return; }
       if (!rules.checked) { GA.toast(t("err.rules_not_accepted"), "error"); return; }
+      if (ludo) { try { localStorage.setItem("ga_ludo_name", name.value.trim()); } catch (e) { /* private mode */ } }
       GA.setBusy(ok, true);
       API.post("/api/v1/tournaments/" + x.id + "/join",
-        ludo ? { accepted_rules: true } : { ff_uid: a, ff_uid_confirm: b, ff_name: name.value.trim(), accepted_rules: true })
+        ludo ? { ff_name: name.value.trim(), accepted_rules: true } : { ff_uid: a, ff_uid_confirm: b, ff_name: name.value.trim(), accepted_rules: true })
         .then(function () { modal.remove(); GA.haptic("success"); GA.toast(t("tour.joinedOk"), "ok"); API.get("/api/v1/wallet").then(function (w) { GA.state.balances = w.balances; }); done(); })
         .catch(function (e) { GA.setBusy(ok, false); GA.toast(GA.errorText(e), "error"); });
     });
