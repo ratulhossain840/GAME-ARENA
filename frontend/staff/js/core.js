@@ -137,18 +137,43 @@
   };
 
   // ───────────── sign-in ─────────────
+  var TG = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) ? window.Telegram.WebApp : null;
+  S.inTelegram = !!TG;
+  var manualSignOut = false;
   function signOut(expired) {
-    token = null; S.staff = null; S.perms = [];
+    token = null; S.staff = null; S.perms = []; S.dash = null; stopPolling();
     try { sessionStorage.removeItem("ga_staff_token"); } catch (e) { /* ignore */ }
-    showLogin(expired ? "Session ended. Sign in again." : "");
+    manualSignOut = !expired;
+    showLogin(expired ? "সেশন শেষ হয়েছে। আবার সাইন ইন করুন।" : "");
   }
+  // Inside the Admin bot's Mini App the team member is recognised by Telegram: no password needed.
+  async function telegramSignIn() {
+    var r = await api("POST", "/auth/telegram", { init_data: TG.initData });
+    token = r.token;
+    try { sessionStorage.setItem("ga_staff_token", token); } catch (e) { /* ignore */ }
+    await start();
+  }
+  var TG_ERR = { not_authorized: "এই টেলিগ্রাম অ্যাকাউন্টের টিম প্যানেলে ঢোকার অনুমতি নেই।", admin_bot_not_configured: "অ্যাডমিন বট এখনো সেটআপ হয়নি (ADMIN_BOT_TOKEN নেই)।",
+    invalid_init_data: "টেলিগ্রামের পরিচয় যাচাই হয়নি। অ্যাপ বন্ধ করে আবার খুলুন।", no_staff_account: "কোনো ম্যানেজমেন্ট অ্যাকাউন্ট নেই। আগে ইমেইল-পাসওয়ার্ড দিয়ে একবার ঢুকে অ্যাকাউন্ট বানান।" };
   function showLogin(note) {
+    var tgNote = null;
+    if (TG && !manualSignOut) {
+      fill(document.getElementById("root"), h("div", { class: "login" }, [h("div", { style: "text-align:center" }, [h("img", { src: "/img/logo.webp", width: "96", height: "96", alt: "", style: "border-radius:50%" })]),
+        h("p", { class: "hint", style: "text-align:center", text: "টেলিগ্রামের মাধ্যমে ঢোকা হচ্ছে…" })]));
+      telegramSignIn().catch(function (e) {
+        manualSignOut = true;
+        var uid = TG.initDataUnsafe && TG.initDataUnsafe.user ? TG.initDataUnsafe.user.id : "";
+        showLogin((TG_ERR[e.code] || S.err(e)) + (uid ? " আপনার টেলিগ্রাম আইডি: " + uid : ""));
+      });
+      return;
+    }
+    if (TG) { tgNote = "চাইলে ইমেইল ও পাসওয়ার্ড দিয়েও ঢুকতে পারেন।"; }
     var email = h("input", { type: "email", autocomplete: "username" });
     var pass = h("input", { type: "password", autocomplete: "current-password" });
     var code = h("input", { type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "10" });
     var codeWrap = h("div", { style: "display:none" }, [field("2FA code", code)]);
     var go = h("button", { class: "btn", type: "button", text: "Sign in", style: "margin-top:14px;width:100%" });
-    var msg = h("div", { class: "hint", text: note || "" });
+    var msg = h("div", { class: "hint", text: note || tgNote || "" });
     async function submit() {
       go.disabled = true; msg.textContent = "";
       try {
@@ -188,19 +213,73 @@
     audit: ["সেটআপ", "কে কখন কী করেছে তার লগ।"],
     security: ["সেটআপ", "নিজের পাসওয়ার্ড বদলান এবং ২-ধাপ নিরাপত্তা (2FA) চালু করুন।"]
   };
-  var ORDER = ["overview", "payments", "tournaments", "proofs", "players", "users", "support", "notify", "referrals", "settings", "accounts", "audit", "security"];
+  var ORDER = ["overview", "payments", "tournaments", "proofs", "players", "users", "support", "notify", "settings", "accounts", "audit", "security"];
   function route() { return (location.hash || "#/overview").replace(/^#\/?/, "").split("/")[0] || "overview"; }
   function allowed() { return ORDER.filter(function (n) { var v = S.views[n]; return v && (!v.perm || can(v.perm)); }); }
   S.meta = META; S.allowed = allowed;
   function closeMenu() { document.body.classList.remove("menu-open"); }
+
+  // ───────────── red badges: pending work and unread activity ─────────────
+  // Numbers come from /dashboard (cached on the server, polled once a minute while the app is visible).
+  var SEEN_KEY = "ga_staff_seen_at", pollTimer = null, lastPoll = 0, hooks = [];
+  S.dash = null;
+  function seenAt() { try { return localStorage.getItem(SEEN_KEY) || ""; } catch (e) { return ""; } }
+  function newest() { var ev = S.dash && S.dash.events; return ev && ev.length ? ev[0].at || "" : ""; }
+  S.markSeen = function () { var n = newest(); if (n) { try { localStorage.setItem(SEEN_KEY, n); } catch (e) { /* ignore */ } } updateBadges(); };
+  S.unread = function () {
+    var ev = S.dash && S.dash.events, s = seenAt();
+    if (!ev) { return 0; }
+    if (!s) { return Math.min(ev.length, 99); }
+    return ev.filter(function (e) { return e.at && e.at > s; }).length;
+  };
+  S.isNew = function (e) { var s = seenAt(); return !!(e.at && (!s || e.at > s)); };
+  function badgeCounts() {
+    var c = (S.dash && S.dash.counts) || {};
+    return { overview: S.unread(), payments: (c.pending_deposits || 0) + (c.pending_withdrawals || 0), proofs: c.pending_proofs || 0, support: c.open_tickets || 0 };
+  }
+  S.onDash = function (fn) { hooks = [fn]; };           // the Home page registers one listener; replaced each time it renders
+  function updateBadges() {
+    var b = badgeCounts(), total = b.payments + b.proofs + b.support + (route() === "overview" ? 0 : b.overview);
+    var side = document.getElementById("side");
+    if (side) { fill(side, sideContent()); }
+    var btn = document.querySelector(".menu-btn");
+    if (btn) { btn.classList.toggle("has-alert", total > 0); }
+    try { document.title = (total > 0 ? "(" + total + ") " : "") + "GAME ARENA টিম"; } catch (e) { /* ignore */ }
+  }
+  async function refreshDash(force) {
+    if (!S.staff || !can("overview.read") || (document.hidden && !force)) { return; }
+    if (!force && Date.now() - lastPoll < 15000) { return; }
+    lastPoll = Date.now();
+    try {
+      var before = S.unread() + badgeCounts().payments + badgeCounts().proofs + badgeCounts().support;
+      S.dash = await S.get("/dashboard");
+      if (route() === "overview") { S.markSeen(); }
+      updateBadges();
+      hooks.forEach(function (fn) { try { fn(S.dash); } catch (e) { /* ignore */ } });
+      var after = S.unread() + badgeCounts().payments + badgeCounts().proofs + badgeCounts().support;
+      if (before !== null && after > before && TG && TG.HapticFeedback) { try { TG.HapticFeedback.notificationOccurred("warning"); } catch (e) { /* ignore */ } }
+    } catch (e) { /* badges are optional */ }
+  }
+  S.refreshDash = function () { return refreshDash(true); };
+  function startPolling() { stopPolling(); refreshDash(true); pollTimer = setInterval(function () { refreshDash(false); }, 60000); }
+  function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { refreshDash(false); } });
+
   function menu() {
-    var cur = route(), items = [], group = null;
+    var cur = route(), items = [], group = null, b = badgeCounts();
     allowed().forEach(function (n) {
       var g = META[n] && META[n][0];
       if (g && g !== group) { items.push(h("div", { class: "side__group", text: g })); group = g; }
-      items.push(h("a", { href: "#/" + n, "aria-current": n === cur ? "page" : null, onclick: closeMenu, text: S.views[n].label }));
+      var count = n === "overview" && cur === "overview" ? 0 : (b[n] || 0);
+      items.push(h("a", { href: "#/" + n, "aria-current": n === cur ? "page" : null, onclick: closeMenu }, [h("span", { text: S.views[n].label }),
+        count > 0 ? h("span", { class: "dot", text: count > 99 ? "99+" : String(count) }) : null]));
     });
     return items;
+  }
+  function sideContent() {
+    return [h("div", { class: "side__brand" }, [h("img", { src: "/img/logo-192.png", alt: "", width: "34", height: "34" }), h("b", { text: "GAME ARENA" })])].concat(menu(), [
+      h("div", { class: "who" }, [h("div", { text: S.staff.display_name }), h("div", { class: "hint", text: S.role(S.staff.role) })]),
+      h("button", { class: "btn btn--ghost btn--sm", type: "button", style: "margin:8px 12px", text: "Sign out", onclick: async function () { try { await S.post("/auth/logout"); } catch (e) { /* ignore */ } signOut(false); } })]);
   }
   function render() {
     var main = document.getElementById("main"), side = document.getElementById("side");
@@ -208,18 +287,18 @@
     closeMenu();
     var name = route(), v = S.views[name];
     document.getElementById("pageTitle").textContent = v ? tr(v.label) : "";
-    fill(side, [h("div", { class: "side__brand" }, [h("img", { src: "/img/logo-192.png", alt: "", width: "34", height: "34" }), h("b", { text: "GAME ARENA" })])].concat(menu(), [
-      h("div", { class: "who" }, [h("div", { text: S.staff.display_name }), h("div", { class: "hint", text: S.role(S.staff.role) })]),
-      h("button", { class: "btn btn--ghost btn--sm", type: "button", style: "margin:8px 12px", text: "Sign out", onclick: async function () { try { await S.post("/auth/logout"); } catch (e) { /* ignore */ } signOut(false); } })]));
+    hooks = [];
+    fill(side, sideContent());
     if (!v || (v.perm && !can(v.perm))) { fill(main, h("div", { class: "card", text: "Not available for your role." })); return; }
     var holder = h("div");
     fill(main, [name === "overview" ? null : h("div", { class: "intro" }, [h("b", { text: v.label }), h("span", { text: (META[name] || [])[1] || "" })]), holder]);
     window.scrollTo(0, 0);
     try { v.fn(holder, location.hash.replace(/^#\/?/, "").split("/").slice(1)); } catch (e) { fill(holder, h("div", { class: "card", text: "Screen error: " + e.message })); }
+    if (name === "overview" && S.dash) { S.markSeen(); }
   }
   async function start() {
     var me;
-    try { me = await S.get("/auth/me"); } catch (e) { signOut(false); return; }
+    try { me = await S.get("/auth/me"); } catch (e) { if (token) { signOut(true); } return; }
     S.staff = me.staff; S.perms = me.permissions || [];
     fill(document.getElementById("root"), h("div", { class: "layout" }, [
       h("header", { class: "topbar" }, [h("button", { class: "menu-btn", type: "button", "aria-label": "Menu", text: "☰ মেনু", onclick: function () { document.body.classList.toggle("menu-open"); } }), h("div", { class: "topbar__title", id: "pageTitle" })]),
@@ -227,7 +306,11 @@
       h("nav", { class: "side", id: "side", "aria-label": "Menu" }), h("main", { class: "main", id: "main" })]));
     if (!location.hash) { location.hash = "#/overview"; }
     render();
+    startPolling();
   }
-  window.addEventListener("hashchange", function () { if (S.staff) { render(); } });
-  window.addEventListener("load", function () { if (token) { start(); } else { showLogin(""); } });
+  window.addEventListener("hashchange", function () { if (S.staff) { render(); refreshDash(false); } });
+  window.addEventListener("load", function () {
+    if (TG) { try { TG.ready(); TG.expand(); } catch (e) { /* ignore */ } }
+    if (token) { start(); } else { showLogin(""); }
+  });
 })();
