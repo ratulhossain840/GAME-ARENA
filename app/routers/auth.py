@@ -16,7 +16,7 @@ from app.core.security import create_player_token
 from app.core.telegram_auth import InitDataError, validate_init_data
 from app.deps import current_user, invalidate_user, rate_limit_ip, rate_limit_user
 from app.core import money
-from app.services import appconfig, referral, wallet
+from app.services import appconfig, referral, staff_events, wallet
 
 log = logging.getLogger("game_arena.auth")
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
@@ -62,6 +62,7 @@ def public_user(u: dict) -> dict:
         "first_name": u.get("first_name", ""), "photo_url": u.get("photo_url"),
         "language": u.get("language", "bn"), "referral_code": u["referral_code"],
         "notif_prefs": u.get("notif_prefs", {}),
+        "status": u.get("status", "active"), "restricted": u.get("status", "active") != "active",
     }
 
 
@@ -159,9 +160,7 @@ def telegram_login(body: TelegramLogin):
     snap = fs.collection(db.USERS).document(str(tg.id)).get()
     is_new = not snap.exists
     if snap.exists:
-        user = snap.to_dict()
-        if user.get("status") != "active":
-            raise HTTPException(403, f"account_{user.get('status', 'blocked')}")
+        user = snap.to_dict()          # a banned player still gets in, but the app only offers Support
         changes = {}
         for field, value in (("first_name", tg.first_name), ("last_name", tg.last_name),
                              ("username", tg.username), ("photo_url", tg.photo_url)):
@@ -176,12 +175,14 @@ def telegram_login(body: TelegramLogin):
             invalidate_user(tg.id)
     else:
         user = _create_user(fs, tg, start_param)
+        staff_events.record("signup", f"নতুন প্লেয়ার {staff_events.who(user, tg.id)} অ্যাপে এসেছে", uid=tg.id, player_id=user.get("player_id"))
 
-    _grant_signup_bonus(fs, user)
-    try:
-        referral.on_login(fs, user, body.device_id, is_new)
-    except Exception:                                            # noqa: BLE001
-        log.exception("Referral step failed for %s", tg.id)       # login must never fail because of it
+    if user.get("status", "active") == "active":
+        _grant_signup_bonus(fs, user)
+        try:
+            referral.on_login(fs, user, body.device_id, is_new)
+        except Exception:                                        # noqa: BLE001
+            log.exception("Referral step failed for %s", tg.id)   # login must never fail because of it
     return {
         "token": create_player_token(tg.id),
         "user": public_user(user),
@@ -202,5 +203,5 @@ def notice_ack(body: NoticeAck, user: dict = Depends(rate_limit_user("notice", 2
 
 
 @router.get("/me")
-def me(user: dict = Depends(rate_limit_user("me", 60, 60))):
+def me(user: dict = Depends(rate_limit_user("me", 60, 60, allow_inactive=True))):
     return {"user": public_user(user), "balances": wallet.get_balances(user["uid"])}
