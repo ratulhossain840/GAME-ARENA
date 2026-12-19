@@ -10,7 +10,7 @@ import logging
 from datetime import datetime, timezone
 
 from app import db
-from app.services import notifications
+from app.services import notifications, staff_events
 
 _EPOCH = datetime.min.replace(tzinfo=timezone.utc)
 
@@ -97,6 +97,7 @@ def create_ticket(uid: int, category: str, subject: str, body: str,
         "created_at": now,
     })
     batch.commit()
+    staff_events.record("ticket", f"{staff_events.who_uid(uid)} নতুন টিকেট খুলেছে {code}: {subject[:60]}", uid=uid, ref=code)
     return public_ticket({**t_ref.get().to_dict()})
 
 
@@ -153,6 +154,7 @@ def user_reply(uid: int, code: str, body: str, attachment_url: str | None = None
     batch.update(ref, {"status": status_after_user_reply(ticket["status"]),
                        "last_sender": "user", "updated_at": now})
     batch.commit()
+    staff_events.record("ticket", f"{staff_events.who_uid(uid)} টিকেট {code} এ উত্তর দিয়েছে", uid=uid, ref=code)
     return get_conversation(uid, code)
 
 
