@@ -21,7 +21,7 @@ from app import db
 from app.core import money
 from app.deps import client_ip, invalidate_user
 from app.routers.staff_auth import require
-from app.services import appconfig, notifications, proofs, staff as svc, tournaments, wallet
+from app.services import appconfig, notifications, proofs, staff as svc, staff_events, tournaments, wallet
 from app.services.proofs import ProofError
 from app.services.staff import StaffError
 from app.services.tournaments import TournamentError
@@ -81,13 +81,26 @@ async def overview(staff: dict = Depends(require("overview.read"))):
     return _overview[1]
 
 
+# ───────────── dashboard: counters, today, recent activity ─────────────
+@router.get("/dashboard")
+async def dashboard(staff: dict = Depends(require("overview.read"))):
+    """One call for the Home page and the red badges. Cached 45 s (and dropped when a new event arrives)."""
+    return await run_in_threadpool(staff_events.dashboard)
+
+
 # ───────────── users and wallets ─────────────
+def _ts(v):
+    return v.isoformat() if hasattr(v, "isoformat") else None
+
+
 def _user_row(uid: str, d: dict) -> dict:
     ts = d.get("created_at")
     return {"uid": d.get("uid", uid), "player_id": d.get("player_id"), "username": d.get("username"),
             "first_name": d.get("first_name"), "status": d.get("status"), "ff_uid": d.get("ff_uid"),
             "bot_started": d.get("bot_started"), "bot_blocked": d.get("bot_blocked"),
             "notice_accepted": bool(d.get("notice_ack_version")),
+            "ban_reason": d.get("ban_reason"), "banned_at": _ts(d.get("banned_at")), "banned_by": d.get("banned_by"),
+            "last_seen_at": _ts(d.get("last_seen_at")),
             "created_at": ts.isoformat() if hasattr(ts, "isoformat") else None}
 
 
@@ -103,6 +116,40 @@ def _search_users(q: str) -> list[dict]:
     else:
         docs = list(users.where("username", "==", q).limit(5).stream())
     return [_user_row(s.id, s.to_dict()) for s in docs]
+
+
+USERS_PAGE = 40
+
+
+def _list_users(status: str, after: str | None, limit: int) -> dict:
+    """ALL players, newest first, 40 at a time (the screen loads the next page when you scroll).
+    Index-free: the 'all' tab orders by one field; the banned tab is small, so it is sorted here."""
+    from firebase_admin import firestore
+
+    fs = db.get_db()
+    users = fs.collection(db.USERS)
+    if status in ("banned", "suspended"):
+        rows = [_user_row(s.id, s.to_dict()) for s in users.where("status", "==", status).limit(500).stream()]
+        rows.sort(key=lambda r: r["banned_at"] or r["created_at"] or "", reverse=True)
+        return {"items": rows, "next": None, "total": len(rows)}
+    q = users.order_by("created_at", direction=firestore.Query.DESCENDING)
+    if after:
+        cur = users.document(after).get()
+        if cur.exists:
+            q = q.start_after(cur)
+    docs = list(q.limit(limit + 1).stream())
+    more = len(docs) > limit
+    docs = docs[:limit]
+    return {"items": [_user_row(s.id, s.to_dict()) for s in docs],
+            "next": docs[-1].id if more and docs else None}
+
+
+@router.get("/users/list")
+async def list_users(status: str = Query("all", pattern="^(all|banned|suspended)$"),
+                     after: str | None = Query(default=None, pattern=r"^[0-9]{1,20}$"),
+                     limit: int = Query(USERS_PAGE, ge=10, le=100),
+                     staff: dict = Depends(require("users.read"))):
+    return await run_in_threadpool(_list_users, status, after, limit)
 
 
 @router.get("/users")
@@ -137,15 +184,30 @@ async def set_user_status(uid: int, body: UserStatusIn, request: Request, staff:
     await _audit(staff, "user.status", "user", str(uid), {"status": body.status, "reason": body.reason}, request)
 
     def _apply():
+        from firebase_admin import firestore
+
         ref = db.get_db().collection(db.USERS).document(str(uid))
-        if not ref.get().exists:
+        snap = ref.get()
+        if not snap.exists:
             raise HTTPException(404, "user_not_found")
-        ref.update({"status": body.status})
+        who = staff_events.who(snap.to_dict(), uid)
+        if body.status == "active":
+            ref.update({"status": "active", "ban_reason": None, "banned_at": None, "banned_by": None})
+        else:
+            ref.update({"status": body.status, "ban_reason": body.reason, "banned_at": firestore.SERVER_TIMESTAMP,
+                        "banned_by": staff.get("display_name") or staff.get("email")})
         invalidate_user(uid)
-        if body.status != "active":
+        word = {"banned": "ব্যান", "suspended": "সাময়িক বন্ধ", "active": "আনব্যান"}[body.status]
+        staff_events.record("ban", f"{who} — {word} ({staff.get('display_name') or 'টিম'}): {body.reason}", uid=uid)
+        if body.status == "active":
+            notifications.notify(uid, "account", "অ্যাকাউন্ট আবার চালু", "Account restored",
+                                 "আপনার অ্যাকাউন্ট আবার চালু করা হয়েছে। আপনি সব সেবা ব্যবহার করতে পারবেন।",
+                                 "Your account has been restored. You can use every service again.",
+                                 force_telegram=True)
+        else:
             notifications.notify(uid, "account", "অ্যাকাউন্টের অবস্থা বদলেছে", "Account status changed",
-                                 "আপনার অ্যাকাউন্টের অবস্থা বদলানো হয়েছে। বিস্তারিত জানতে সাপোর্টে যোগাযোগ করুন।",
-                                 "Your account status has changed. Contact Support for details.",
+                                 "আপনার অ্যাকাউন্টের অবস্থা বদলানো হয়েছে। আপনি শুধু সাপোর্টে যোগাযোগ করতে পারবেন।",
+                                 "Your account status has changed. You can only contact Support.",
                                  force_telegram=True)
     await run_in_threadpool(_apply)
     return {"ok": True, "status": body.status}
@@ -295,18 +357,26 @@ async def participants(tid: str, staff: dict = Depends(require("tournaments.read
             "rooms": await run_in_threadpool(tournaments.rooms_for_staff, tid)}
 
 
-class PricesIn(BaseModel):
+class TournamentEditIn(BaseModel):
+    """Every field is optional: send only what you want to change. Allowed only before the match starts."""
     model_config = ConfigDict(extra="forbid")
+    title_bn: str | None = Field(default=None, max_length=80)
+    title_en: str | None = Field(default=None, max_length=80)
     entry_usd: str | None = Field(default=None, max_length=12)
     prize_usd: str | None = Field(default=None, max_length=12)
     kill_usd: str | None = Field(default=None, max_length=12)
     booyah_usd: str | None = Field(default=None, max_length=12)
+    starts_at: datetime | None = None
+    player_count: int | None = Field(default=None, strict=True)
+    max_rooms: int | None = Field(default=None, strict=True)
+    rules_bn: str | None = Field(default=None, max_length=3000)
+    rules_en: str | None = Field(default=None, max_length=3000)
 
 
-@router.patch("/tournaments/{tid}/prices")
-async def change_prices(tid: str, body: PricesIn, request: Request, staff: dict = Depends(require("tournaments.manage"))):
-    """Change the entry fee and rewards of a tournament. Players who already joined keep what they paid."""
-    changes = {}
+@router.patch("/tournaments/{tid}")
+async def edit_tournament(tid: str, body: TournamentEditIn, request: Request, staff: dict = Depends(require("tournaments.manage"))):
+    """Edit a match (fee, prizes, time, title, rules...). Only while it is still upcoming."""
+    changes: dict = {}
     try:
         for name in ("entry", "prize", "kill", "booyah"):
             v = getattr(body, f"{name}_usd")
@@ -314,8 +384,16 @@ async def change_prices(tid: str, body: PricesIn, request: Request, staff: dict 
                 changes[f"{name}_cents"] = money.parse_usd(v)
     except money.MoneyError:
         raise HTTPException(400, "invalid_amount") from None
-    await _audit(staff, "tournament.prices", "tournament", _tid(tid), changes, request)
-    return await _call(tournaments.update_prices, tid, changes)
+    if body.starts_at is not None:
+        if body.starts_at.tzinfo is None:
+            raise HTTPException(400, "starts_at_needs_timezone")
+        changes["starts_at"] = body.starts_at
+    for k in ("title_bn", "title_en", "player_count", "max_rooms", "rules_bn", "rules_en"):
+        if getattr(body, k) is not None:
+            changes[k] = getattr(body, k)
+    await _audit(staff, "tournament.edit", "tournament", _tid(tid),
+                 {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in changes.items() if not k.startswith("rules")}, request)
+    return await _call(tournaments.update_tournament, tid, changes)
 
 
 @router.post("/tournaments/{tid}/status")
@@ -493,14 +571,16 @@ class AccountIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     email: str = Field(min_length=5, max_length=254)
     display_name: str = Field(min_length=2, max_length=60)
-    role: str = Field(pattern="^(management|operations|support|team)$")
+    role: str = Field(pattern="^(management|admin|operations|support|team)$")
     password: str = Field(min_length=svc.MIN_PASSWORD, max_length=200)
 
 
 class AccountUpdateIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    role: str | None = Field(default=None, pattern="^(management|operations|support|team)$")
+    role: str | None = Field(default=None, pattern="^(management|admin|operations|support|team)$")
     is_active: bool | None = None
+    telegram_id: int | None = Field(default=None, strict=True)
+    clear_telegram: bool = False
 
 
 @router.get("/accounts")
@@ -520,7 +600,8 @@ async def update_account(staff_id: str, body: AccountUpdateIn, request: Request,
     if not re.fullmatch(r"[A-Za-z0-9]{10,40}", staff_id):
         raise HTTPException(404, "staff_not_found")
     await _audit(staff, "staff.update", "staff", staff_id, body.model_dump(exclude_none=True), request)
-    return await _call(svc.update_account, staff_id, staff["id"], body.role, body.is_active)
+    return await _call(svc.update_account, staff_id, staff["id"], body.role, body.is_active,
+                       body.telegram_id, body.clear_telegram)
 
 
 # ───────────── audit log (management only) ─────────────
