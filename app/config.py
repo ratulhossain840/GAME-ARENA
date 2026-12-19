@@ -30,6 +30,8 @@ class Settings:
     gameskinbo_rpm: int              # requests per minute allowed by your GamesKinbo plan (free plan: 5)
     gameskinbo_regions: str          # comma list; empty = the regions in the provider documentation
     field_encryption_key: str
+    admin_bot_token: str             # second bot for the team (alerts + the staff Mini App); optional
+    admin_bot_username: str
 
     @staticmethod
     def load() -> "Settings":
@@ -49,6 +51,8 @@ class Settings:
             gameskinbo_rpm=_int("GAMESKINBO_RPM", 5),
             gameskinbo_regions=os.environ.get("GAMESKINBO_REGIONS", ""),
             field_encryption_key=os.environ.get("FIELD_ENCRYPTION_KEY", ""),
+            admin_bot_token=os.environ.get("ADMIN_BOT_TOKEN", "").strip(),
+            admin_bot_username=os.environ.get("ADMIN_BOT_USERNAME", "").strip().lstrip("@"),
         )
 
     def validate_for_production(self) -> list[str]:
