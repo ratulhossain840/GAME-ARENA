@@ -245,6 +245,9 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--purple);
 .t-game--freefire { background: rgba(255, 31, 31, .18); color: #ff6b6b; }
 .t-game--ludo { background: rgba(255, 193, 7, .18); color: var(--blue); }
 .game-tabs { margin-bottom: 8px; }
+.ban-banner { display: flex; flex-direction: column; gap: 4px; margin: 10px 16px 0; padding: 12px 14px; border-radius: 14px;
+  background: rgba(255, 31, 31, .12); border: 1px solid rgba(255, 31, 31, .5); font-size: 13.5px; line-height: 1.5; }
+.ban-banner b { color: #ff6b6b; font-size: 15px; }
 .tab--game { font-weight: 700; padding: 9px 18px; }
 .tab--ludo[aria-selected="true"] { background: linear-gradient(135deg, #b8860b, var(--blue)); color: #1a1000; }
 .t-card__prize b { color: var(--text); font-size: 15px; }
@@ -327,3 +330,8 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 8px 14px
 .share-grid .share-btn:last-child { grid-column: 1 / -1; }
 .ref-reward { font-size: 26px; font-weight: 800; color: var(--blue); margin: 2px 0 6px; }
 .mono-wrap { overflow-wrap: anywhere; word-break: break-all; font-size: 13px; }
+
+/* rule headings ("## ...") inside the rules list */
+.rule-list li.rule-head { background: none; border: 0; padding: 10px 0 0; color: var(--blue); font-weight: 700; }
+.modal__body .rule-list li.rule-head { padding-left: 0; }
+.modal__body .rule-list li.rule-head::before { display: none; }
