@@ -214,6 +214,7 @@
     var raw = hash.replace(/^#\/?/, "");
     var parts = raw.split("/");
     var name = parts[0] || "home";
+    if (state.user && state.user.restricted) { name = "support"; parts = ["support"]; }   // banned/suspended: Support only
     return { name: name, args: parts.slice(1).map(decodeURIComponent) };
   }
 
@@ -231,14 +232,19 @@
       h("div", { class: "top__title" }, [h("img", { class: "top__logo", src: "/img/logo-192.png", width: "32", height: "32", alt: "" }), h("span", { text: t("app.name") })]),
       h("div", { class: "top__right" }, [langBtn])
     ]);
-    var nav = h("nav", { class: "nav", "aria-label": "Main" }, NAV.map(function (n) {
+    var restricted = !!(state.user && state.user.restricted);
+    var navItems = restricted ? [{ id: "support", icon: "support", label: "nav.support" }] : NAV;
+    var nav = h("nav", { class: "nav", "aria-label": "Main" }, navItems.map(function (n) {
       var b = h("button", { class: "nav__item", type: "button", "data-tab": n.id, onclick: function () {
         if (n.id === "more") { openMore(); } else { go(n.id); }
       } }, [icon(n.icon), h("span", { text: t(n.label) })]);
       if (n.id === "notifications" && state.unread > 0) { b.appendChild(h("span", { class: "dot nav__badge", text: String(Math.min(state.unread, 99)) })); }
       return b;
     }));
-    app.replaceChildren(top, main, nav);
+    var banner = restricted ? h("div", { class: "ban-banner", role: "alert" }, [
+      h("b", { text: t(state.user.status === "suspended" ? "ban.titleSuspended" : "ban.title") }),
+      h("span", { text: t("ban.body") })]) : null;
+    app.replaceChildren.apply(app, [top, banner, main, nav].filter(Boolean));
   }
 
   function openMore() {
@@ -326,7 +332,7 @@
   // ───────────── unread badge (polls rarely: Firestore free plan) ─────────────
   var pollTimer = null;
   async function refreshUnread() {
-    if (document.hidden) { return; }
+    if (document.hidden || (state.user && state.user.restricted)) { return; }
     try {
       var r = await API.get("/api/v1/notifications/unread-count");
       var n = Number(r.count !== undefined ? r.count : r.unread) || 0;
@@ -380,7 +386,7 @@
     window.addEventListener("hashchange", render);
     startPolling();
     haptic("success");
-    await showNotice(state.notice);      // shown on EVERY open
+    if (!(state.user && state.user.restricted)) { await showNotice(state.notice); }      // shown on EVERY open
   }
 
   window.GA = {
