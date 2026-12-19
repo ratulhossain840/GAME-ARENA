@@ -49,7 +49,9 @@
       "err.invalid_init_data": "টেলিগ্রাম লগইন যাচাই হয়নি। অ্যাপটি বন্ধ করে আবার খুলুন।",
       "err.account_blocked": "আপনার অ্যাকাউন্ট ব্লক করা আছে। সাপোর্টে যোগাযোগ করুন।",
       "err.account_banned": "আপনার অ্যাকাউন্ট ব্যান করা হয়েছে।",
-      "err.account_suspended": "আপনার অ্যাকাউন্ট সাময়িকভাবে বন্ধ।"
+      "err.account_suspended": "আপনার অ্যাকাউন্ট সাময়িকভাবে বন্ধ।",
+      "ban.title": "আপনার অ্যাকাউন্ট ব্যান করা হয়েছে", "ban.titleSuspended": "আপনার অ্যাকাউন্ট সাময়িকভাবে বন্ধ",
+      "ban.body": "এখন শুধু সাপোর্টে যোগাযোগ করতে পারবেন। অন্য কোনো সেবা পাবেন না। কারণ জানতে বা আপিল করতে নিচে মেসেজ পাঠান।"
     },
     en: {
       "app.name": "GAME ARENA",
@@ -95,7 +97,9 @@
       "err.invalid_init_data": "Telegram sign-in could not be verified. Close and reopen the app.",
       "err.account_blocked": "Your account is blocked. Contact support.",
       "err.account_banned": "Your account has been banned.",
-      "err.account_suspended": "Your account is temporarily suspended."
+      "err.account_suspended": "Your account is temporarily suspended.",
+      "ban.title": "Your account has been banned", "ban.titleSuspended": "Your account is temporarily suspended",
+      "ban.body": "You can only contact Support now. No other service is available. Send a message below to ask why or to appeal."
     }
   };
 
