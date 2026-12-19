@@ -4,22 +4,60 @@
   "use strict";
   var S = window.S, h = S.h;
 
-  S.view("overview", "Overview", null, function (root) {
-    var tiles = h("div", { class: "grid" }), links = h("div", { class: "cards" });
-    S.fill(root, [h("h2", { text: "স্বাগতম, " + S.staff.display_name }), h("p", { class: "hint", text: S.meta.overview[1] }), tiles,
-      h("h3", { text: "কী করতে চান?" }), links]);
+  var BN_DIGITS = "০১২৩৪৫৬৭৮৯";
+  function bn(n) { return String(n).replace(/[0-9]/g, function (d) { return BN_DIGITS[Number(d)]; }); }
+  function ago(iso) {
+    if (!iso) { return ""; }
+    var sec = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+    if (sec < 60) { return "এইমাত্র"; }
+    if (sec < 3600) { return bn(Math.floor(sec / 60)) + " মিনিট আগে"; }
+    if (sec < 86400) { return bn(Math.floor(sec / 3600)) + " ঘণ্টা আগে"; }
+    return bn(Math.floor(sec / 86400)) + " দিন আগে";
+  }
+
+  // ───────────── Home: what needs doing, today's numbers, and who did what ─────────────
+  S.view("overview", "হোম", null, function (root) {
+    var work = h("div", { class: "grid" }), today = h("div", { class: "grid" }), totals = h("div", { class: "grid" }), feed = h("div", { class: "feed" });
+    var links = h("div", { class: "cards" });
     S.fill(links, S.allowed().filter(function (n) { return n !== "overview"; }).map(function (n) {
       return h("a", { class: "navcard", href: "#/" + n }, [h("b", { text: S.views[n].label }), h("span", { text: (S.meta[n] || [])[1] || "" })]);
     }));
-    if (!S.can("overview.read")) { return; }
-    S.get("/overview").then(function (o) {
-      var items = [["অপেক্ষমাণ ডিপোজিট", o.pending_deposits, "payments"], ["অপেক্ষমাণ উইথড্র", o.pending_withdrawals, "payments"], ["অপেক্ষমাণ রেজাল্ট", o.pending_proofs, "proofs"],
-        ["খোলা সাপোর্ট টিকিট", o.open_tickets, "support"], ["আসন্ন টুর্নামেন্ট", o.upcoming_tournaments, "tournaments"], ["চলমান টুর্নামেন্ট", o.live_tournaments, "tournaments"],
-        ["মোট প্লেয়ার", o.users, "users"], ["অপেক্ষমাণ রেফারেল", o.pending_referrals, "referrals"]];
-      S.fill(tiles, items.filter(function (i) { return i[1] !== undefined && S.views[i[2]] && (!S.views[i[2]].perm || S.can(S.views[i[2]].perm)); }).map(function (i) {
-        return h("a", { class: "stat" + (i[1] > 0 && i[2] !== "users" ? " stat--hot" : ""), href: "#/" + i[2], style: "text-decoration:none;color:inherit" }, [h("b", { text: String(i[1]) }), h("span", { class: "hint", text: i[0] })]);
-      }));
-    }).catch(function () { /* tiles are optional */ });
+    var refresh = h("button", { class: "btn btn--ghost btn--sm", type: "button", text: "↻ রিফ্রেশ", onclick: function () { refresh.disabled = true; S.refreshDash().then(function () { refresh.disabled = false; }); } });
+    var canSee = S.can("overview.read");
+    S.fill(root, [h("div", { class: "row" }, [h("h2", { class: "grow", text: "স্বাগতম, " + S.staff.display_name }), canSee ? refresh : null]),
+      canSee ? h("h3", { text: "এখন কী কাজ বাকি" }) : null, canSee ? work : null, canSee ? h("h3", { text: "আজকের হিসাব" }) : null, canSee ? today : null,
+      canSee ? h("h3", { text: "সাম্প্রতিক কার্যক্রম" }) : null, canSee ? feed : null, canSee ? h("h3", { text: "সব মিলিয়ে" }) : null, canSee ? totals : null,
+      h("h3", { text: "কী করতে চান?" }), links]);
+
+    function tile(label, value, page, hot) {
+      if (page && S.views[page] && S.views[page].perm && !S.can(S.views[page].perm)) { return null; }
+      return h(page ? "a" : "div", { class: "stat" + (hot && value > 0 ? " stat--hot" : ""), href: page ? "#/" + page : null, style: "text-decoration:none;color:inherit" },
+        [h("b", { text: bn(value) }), h("span", { class: "hint", text: label })]);
+    }
+    function draw(d) {
+      if (!d) { return; }
+      var c = d.counts || {}, t = d.today || {};
+      S.fill(work, [tile("অপেক্ষমাণ ডিপোজিট", c.pending_deposits || 0, "payments", true), tile("অপেক্ষমাণ উইথড্র", c.pending_withdrawals || 0, "payments", true),
+        tile("রেজাল্ট প্রুফ যাচাই বাকি", c.pending_proofs || 0, "proofs", true), tile("সাপোর্টে নতুন মেসেজ", c.open_tickets || 0, "support", true)]);
+      S.fill(today, [tile("নতুন প্লেয়ার", t.signups || 0, "users"), tile("ম্যাচে জয়েন", t.joins || 0, "tournaments"),
+        tile("ডিপোজিট অনুরোধ", t.deposit_requests || 0, "payments"), tile("ডিপোজিট অ্যাপ্রুভ " + S.usd(t.deposits_approved_cents || 0), t.deposits_approved || 0, "payments"),
+        tile("উইথড্র অনুরোধ", t.withdraw_requests || 0, "payments"), tile("উইথড্র পেইড " + S.usd(t.withdrawals_paid_cents || 0), t.withdrawals_paid || 0, "payments"),
+        tile("রেজাল্ট প্রুফ জমা", t.proofs || 0, "proofs"), tile("সাপোর্ট মেসেজ", t.tickets || 0, "support")]);
+      S.fill(totals, [tile("মোট প্লেয়ার", c.users || 0, "users"), tile("ব্যান করা", c.banned || 0, "users"),
+        tile("আসন্ন ম্যাচ", c.upcoming_tournaments || 0, "tournaments"), tile("চলমান ম্যাচ", c.live_tournaments || 0, "tournaments")]);
+      var seen = null;
+      S.fill(feed, (d.events || []).length ? d.events.map(function (e) {
+        var fresh = S.isNewAtOpen ? S.isNewAtOpen(e) : false;
+        return h("a", { class: "feed__row" + (fresh ? " feed__row--new" : ""), href: "#/" + e.page }, [h("span", { class: "feed__ico", text: e.emoji }),
+          h("span", { class: "feed__body" }, [h("b", { text: e.label }), h("span", { text: e.text })]), h("span", { class: "feed__time", text: ago(e.at) })]);
+      }) : h("div", { class: "hint", text: "এখনো কোনো কার্যক্রম নেই। প্লেয়াররা ডিপোজিট, জয়েন বা সাপোর্টে মেসেজ করলে এখানে দেখা যাবে।" }));
+    }
+    if (!canSee) { return; }
+    // Which rows are "new" is decided ONCE when the page opens (before they are marked as seen).
+    var seenBefore = (function () { try { return localStorage.getItem("ga_staff_seen_at") || ""; } catch (e) { return ""; } })();
+    S.isNewAtOpen = function (e) { return !!(e.at && (!seenBefore || e.at > seenBefore)); };
+    S.onDash(draw);
+    if (S.dash) { draw(S.dash); } else { S.refreshDash(); }
   });
 
   S.view("notify", "Notifications", "notify.send", function (root) {
@@ -49,31 +87,6 @@
       h("div", { style: "margin-top:12px" }, [send]), status])]);
   });
 
-  S.view("referrals", "Referrals", "referrals.manage", function (root) {
-    var status = "pending", body = h("div");
-    function draw() { S.fill(root, [h("h2", { text: "Referrals" }), S.tabs([["pending", "Pending"], ["qualified", "Qualified"], ["rejected", "Rejected"]], status, function (s) { status = s; draw(); }), body]); load(); }
-    async function load() {
-      try {
-        var r = await S.get("/referrals?status=" + status);
-        S.fill(body, r.items.length ? r.items.map(function (x) {
-          var acts = [];
-          if (status === "pending") {
-            ["approve", "reject"].forEach(function (d) {
-              var b = h("button", { class: "btn btn--sm " + (d === "approve" ? "btn--ok" : "btn--bad"), type: "button", text: d, onclick: async function () {
-                var a = await S.ask({ title: d + " referral", fields: [{ name: "reason", label: "Reason", required: true }], ok: d });
-                if (!a) { return; }
-                S.act(b, function () { return S.post("/referrals/" + x.referred_uid + "/decision", { decision: d, reason: a.reason }); }, "Done", load);
-              } }); acts.push(b);
-            });
-          }
-          return h("div", { class: "card" }, [h("div", { class: "row" }, [h("b", { text: "Referred " + x.referred_uid }), h("span", { class: "hint", text: "by " + x.referrer_id + " · " + S.dt(x.created_at) }), h("span", { class: "hint", text: "reward " + S.usd(x.reward_cents) })]),
-            x.flags && x.flags.length ? h("div", { class: "hint", text: "Flags: " + x.flags.join(", ") }) : null, h("div", { class: "row", style: "margin-top:8px" }, acts)]);
-        }) : h("div", { class: "hint", text: "Nothing here." }));
-      } catch (e) { S.fill(body, h("div", { class: "card", text: S.err(e) })); }
-    }
-    draw();
-  });
-
   S.view("accounts", "Team accounts", "staff.manage", function (root) {
     var box = h("div");
     var add = h("button", { class: "btn", type: "button", text: "+ New team member", onclick: async function () {
@@ -87,9 +100,16 @@
     async function load() {
       try {
         var r = await S.get("/accounts");
-        S.fill(box, h("div", { class: "scroll" }, [h("table", {}, [h("tr", {}, ["Name", "Email", "Role", "Active", "2FA", ""].map(function (x) { return h("th", { text: x }); }))].concat(r.items.map(function (a) {
+        S.fill(box, h("div", { class: "scroll" }, [h("table", {}, [h("tr", {}, ["Name", "Email", "Role", "Active", "টেলিগ্রাম আইডি", ""].map(function (x) { return h("th", { text: x }); }))].concat(r.items.map(function (a) {
           var tog = h("button", { class: "btn btn--ghost btn--sm", type: "button", text: a.is_active ? "Disable" : "Enable", onclick: function () { S.act(tog, function () { return S.patch("/accounts/" + a.id, { is_active: !a.is_active }); }, "Updated", load); } });
-          return h("tr", {}, [h("td", { text: a.display_name }), h("td", { text: a.email }), h("td", { text: S.role(a.role) }), h("td", { text: String(a.is_active) }), h("td", { text: String(!!a.totp_enabled) }), h("td", {}, [tog])]);
+          var tgb = h("button", { class: "btn btn--ghost btn--sm", type: "button", text: "টেলিগ্রাম আইডি", onclick: async function () {
+            var v = await S.ask({ title: a.display_name + " — টেলিগ্রাম আইডি", text: "এই আইডি দিলে সে অ্যাডমিন বটের মিনি অ্যাপে সরাসরি ঢুকতে পারবে এবং বটে অ্যালার্ট পাবে। আইডি জানতে সে অ্যাডমিন বটে /myid লিখবে। মুছতে ফাঁকা রেখে OK চাপুন।",
+              fields: [{ name: "tg", label: "টেলিগ্রাম আইডি (শুধু সংখ্যা)", value: a.telegram_id ? String(a.telegram_id) : "" }], ok: "সেভ" });
+            if (!v) { return; }
+            var body = v.tg ? { telegram_id: Number(v.tg) } : { clear_telegram: true };
+            S.act(tgb, function () { return S.patch("/accounts/" + a.id, body); }, "সেভ হয়েছে", load);
+          } });
+          return h("tr", {}, [h("td", { text: a.display_name }), h("td", { text: a.email }), h("td", { text: S.role(a.role) }), h("td", { text: a.is_active ? "চালু" : "বন্ধ" }), h("td", { class: "mono", text: a.telegram_id ? String(a.telegram_id) : "—" }), h("td", {}, [tog, tgb])]);
         })))]));
       } catch (e) { S.fill(box, h("div", { class: "card", text: S.err(e) })); }
     }
