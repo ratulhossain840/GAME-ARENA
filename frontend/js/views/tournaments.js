@@ -235,7 +235,10 @@
     var cr = x.current_room || {};
     var pct = x.status === "upcoming" && x.player_count ? Math.min(100, Math.round(((cr.filled || 0) / x.player_count) * 100)) : 100;
     return h("button", { class: "t-card", type: "button", onclick: function () { GA.go("tournaments/" + x.id); } }, [
-      h("div", { class: "t-card__time" }, [timeOnly(x.starts_at), h("span", { class: "t-game t-game--" + (x.game_id || "freefire"), text: t("tour.g." + (x.game_id || "freefire")) })]),
+      h("div", { class: "t-card__art t-card__art--" + (x.game_id || "freefire") }, [
+        h("img", { src: isLudo(x) ? "/img/ludo.webp" : "/img/logo.webp", alt: "", loading: "lazy", decoding: "async" }),
+        h("span", { class: "t-game t-game--" + (x.game_id || "freefire"), text: t("tour.g." + (x.game_id || "freefire")) })]),
+      h("div", { class: "t-card__time", text: timeOnly(x.starts_at) }),
       h("div", { class: "t-card__title", text: title(x) }),
       h("div", { class: "t-card__prize" }, [(isLudo(x) ? t("tour.ludoPrize") : t("tour.prize")) + " ", h("b", { text: money(x, x.prize_cents) })]),
       x.status === "upcoming" ? h("div", { class: "t-bar", title: String(pct) }, [h("i", { style: "width:" + pct + "%" })]) : null,
