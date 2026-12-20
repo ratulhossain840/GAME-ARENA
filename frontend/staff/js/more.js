@@ -18,14 +18,14 @@
   // ───────────── Home: what needs doing, today's numbers, and who did what ─────────────
   S.view("overview", "হোম", null, function (root) {
     var work = h("div", { class: "grid" }), today = h("div", { class: "grid" }), totals = h("div", { class: "grid" }), feed = h("div", { class: "feed" });
-    var links = h("div", { class: "cards" });
+    var links = h("div", { class: "cards" }), soon = h("div", { class: "feed" });
     S.fill(links, S.allowed().filter(function (n) { return n !== "overview"; }).map(function (n) {
       return h("a", { class: "navcard", href: "#/" + n }, [h("b", { text: S.views[n].label }), h("span", { text: (S.meta[n] || [])[1] || "" })]);
     }));
     var refresh = h("button", { class: "btn btn--ghost btn--sm", type: "button", text: "↻ রিফ্রেশ", onclick: function () { refresh.disabled = true; S.refreshDash().then(function () { refresh.disabled = false; }); } });
     var canSee = S.can("overview.read");
     S.fill(root, [h("div", { class: "row" }, [h("h2", { class: "grow", text: "স্বাগতম, " + S.staff.display_name }), canSee ? refresh : null]),
-      canSee ? h("h3", { text: "এখন কী কাজ বাকি" }) : null, canSee ? work : null, canSee ? h("h3", { text: "আজকের হিসাব" }) : null, canSee ? today : null,
+      canSee ? h("h3", { text: "⏰ শীঘ্রই শুরু হবে" }) : null, canSee ? soon : null, canSee ? h("h3", { text: "এখন কী কাজ বাকি" }) : null, canSee ? work : null, canSee ? h("h3", { text: "আজকের হিসাব" }) : null, canSee ? today : null,
       canSee ? h("h3", { text: "সাম্প্রতিক কার্যক্রম" }) : null, canSee ? feed : null, canSee ? h("h3", { text: "সব মিলিয়ে" }) : null, canSee ? totals : null,
       h("h3", { text: "কী করতে চান?" }), links]);
 
@@ -39,12 +39,17 @@
       var c = d.counts || {}, t = d.today || {};
       S.fill(work, [tile("অপেক্ষমাণ ডিপোজিট", c.pending_deposits || 0, "payments", true), tile("অপেক্ষমাণ উইথড্র", c.pending_withdrawals || 0, "payments", true),
         tile("রেজাল্ট প্রুফ যাচাই বাকি", c.pending_proofs || 0, "proofs", true), tile("সাপোর্টে নতুন মেসেজ", c.open_tickets || 0, "support", true)]);
-      S.fill(today, [tile("নতুন প্লেয়ার", t.signups || 0, "users"), tile("ম্যাচে জয়েন", t.joins || 0, "tournaments"),
+      S.fill(today, [tile("নতুন প্লেয়ার", t.signups || 0, "users"), tile("ম্যাচে জয়েন", t.joins || 0, "freefire"),
         tile("ডিপোজিট অনুরোধ", t.deposit_requests || 0, "payments"), tile("ডিপোজিট অ্যাপ্রুভ " + S.usd(t.deposits_approved_cents || 0), t.deposits_approved || 0, "payments"),
         tile("উইথড্র অনুরোধ", t.withdraw_requests || 0, "payments"), tile("উইথড্র পেইড " + S.usd(t.withdrawals_paid_cents || 0), t.withdrawals_paid || 0, "payments"),
         tile("রেজাল্ট প্রুফ জমা", t.proofs || 0, "proofs"), tile("সাপোর্ট মেসেজ", t.tickets || 0, "support")]);
       S.fill(totals, [tile("মোট প্লেয়ার", c.users || 0, "users"), tile("ব্যান করা", c.banned || 0, "users"),
-        tile("আসন্ন ম্যাচ", c.upcoming_tournaments || 0, "tournaments"), tile("চলমান ম্যাচ", c.live_tournaments || 0, "tournaments")]);
+        tile("আসন্ন ম্যাচ", c.upcoming_tournaments || 0, "freefire"), tile("চলমান ম্যাচ", c.live_tournaments || 0, "freefire")]);
+      S.fill(soon, (d.soon || []).length ? d.soon.map(function (m) {
+        var lu = m.game_id === "ludo";
+        return h("a", { class: "feed__row", href: "#/" + (m.page || (m.game_id || "freefire") + "/" + m.id) }, [h("span", { class: "feed__ico", text: lu ? "🎲" : "🔥" }),
+          h("span", { class: "feed__body" }, [h("b", { text: (m.title || m.id) + " — " + (m.status === "live" ? "চলছে" : S.dt(m.starts_at)) }), h("span", { text: m.joined + " জন জয়েন। চাপ দিয়ে রুম আইডি দিন / ম্যাচ শুরু করুন।" })])]);
+      }) : h("div", { class: "hint", text: "আগামী ৯০ মিনিটে কোনো ম্যাচ নেই। ম্যাচ শুরুর ৩০ মিনিট আগে এখানে ও বটে মনে করিয়ে দেওয়া হবে।" }));
       var seen = null;
       S.fill(feed, (d.events || []).length ? d.events.map(function (e) {
         var fresh = S.isNewAtOpen ? S.isNewAtOpen(e) : false;
@@ -92,8 +97,12 @@
     var add = h("button", { class: "btn", type: "button", text: "+ New team member", onclick: async function () {
       var a = await S.ask({ title: "New team member", text: "যাকে অ্যাডমিন করবেন তাকে এই ইমেইল ও পাসওয়ার্ড দিন। সে /staff/ পেজে লগইন করবে।", fields: [{ name: "email", label: "Email", required: true }, { name: "display_name", label: "Name", required: true },
         { name: "role", label: "Role", type: "select", options: [["admin", "অ্যাডমিন — শুধু টুর্নামেন্ট বানাবে ও রুম আইডি/পাসওয়ার্ড দেবে"], ["support", "সাপোর্ট — শুধু টিকিটের উত্তর"], ["team", "টিম — রেজাল্ট যাচাই ও টিকিট"], ["operations", "অপারেশন — টুর্নামেন্ট, প্লেয়ার, রেজাল্ট (টাকা ছাড়া)"], ["management", "সুপার অ্যাডমিন — সব ক্ষমতা"]], required: true },
-        { name: "password", label: "Temporary password (12+ chars)", type: "password", required: true }], ok: "Create" });
+        { name: "password", label: "Temporary password (12+ chars)", type: "password", required: true },
+        { name: "telegram_id", label: "টেলিগ্রাম আইডি (শুধু সংখ্যা, না থাকলে ফাঁকা রাখুন)", hint: "টেলিগ্রামে অ্যাডমিন বটে /myid লিখলে নিজের আইডি পাওয়া যায়। এটি দিলে সে বটের মিনি অ্যাপে সরাসরি ঢুকবে ও অ্যালার্ট পাবে।" }], ok: "Create" });
       if (!a) { return; }
+      var tgv = String(a.telegram_id || "").trim();
+      if (tgv && !/^\d{5,15}$/.test(tgv)) { S.toast("টেলিগ্রাম আইডি শুধু সংখ্যা হবে", "error"); return; }
+      a.telegram_id = tgv ? Number(tgv) : null;
       try { await S.post("/accounts", a); S.toast("Created", "ok"); load(); } catch (e) { S.toast(S.err(e), "error"); }
     } });
     S.fill(root, [h("div", { class: "row" }, [h("h2", { class: "grow", text: "Team accounts" }), add]), box]);
