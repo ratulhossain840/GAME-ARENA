@@ -403,6 +403,21 @@ async def change_status(tid: str, body: StatusChangeIn, request: Request, staff:
     return {"ok": True}
 
 
+class DeleteManyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ids: list[str] = Field(min_length=1, max_length=100)
+    force: bool = False
+
+
+@router.post("/tournaments/delete-many")
+async def delete_many(body: DeleteManyIn, request: Request, staff: dict = Depends(require("tournaments.manage"))):
+    """Deletes the match records for good (rooms, registrations). Wallets and ledgers are NOT touched."""
+    ids = [_tid(i) for i in body.ids]
+    await _audit(staff, "tournament.delete", "tournament", ",".join(ids[:5]) + ("…" if len(ids) > 5 else ""),
+                 {"count": len(ids), "force": body.force}, request)
+    return await _call(tournaments.delete_tournaments, ids, body.force)
+
+
 @router.post("/tournaments/{tid}/cancel")
 async def cancel(tid: str, body: CancelIn, request: Request, staff: dict = Depends(require("tournaments.manage"))):
     await _audit(staff, "tournament.cancel", "tournament", _tid(tid), {"reason": body.reason}, request)
@@ -573,6 +588,7 @@ class AccountIn(BaseModel):
     display_name: str = Field(min_length=2, max_length=60)
     role: str = Field(pattern="^(management|admin|operations|support|team)$")
     password: str = Field(min_length=svc.MIN_PASSWORD, max_length=200)
+    telegram_id: int | None = Field(default=None, strict=True)
 
 
 class AccountUpdateIn(BaseModel):
@@ -592,6 +608,8 @@ async def accounts(staff: dict = Depends(require("staff.manage"))):
 async def create_account(body: AccountIn, request: Request, staff: dict = Depends(require("staff.manage"))):
     await _audit(staff, "staff.create", "staff", None, {"email": body.email, "role": body.role}, request)
     new_id = await _call(svc.create_account, body.email, body.display_name, body.role, body.password)
+    if body.telegram_id is not None:
+        await _call(svc.update_account, new_id, staff["id"], None, None, body.telegram_id, False)
     return {"id": new_id}
 
 
