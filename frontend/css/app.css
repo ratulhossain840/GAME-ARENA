@@ -335,3 +335,16 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 8px 14px
 .rule-list li.rule-head { background: none; border: 0; padding: 10px 0 0; color: var(--blue); font-weight: 700; }
 .modal__body .rule-list li.rule-head { padding-left: 0; }
 .modal__body .rule-list li.rule-head::before { display: none; }
+
+/* Match cards: a game picture on top, clear time / title / prize below */
+.t-card { gap: 7px; padding: 10px; }
+.t-card__art { position: relative; height: 74px; border-radius: 12px; display: flex; align-items: center; justify-content: center; overflow: hidden; border: 1px solid rgba(255, 255, 255, .08); }
+.t-card__art--freefire { background: radial-gradient(circle at 50% 40%, #5a0f14, #1a0709 75%); }
+.t-card__art--ludo { background: radial-gradient(circle at 50% 40%, #3a2a08, #150e03 75%); }
+.t-card__art img { height: 62px; width: auto; max-width: 70%; object-fit: contain; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .55)); }
+.t-card__art .t-game { position: absolute; top: 5px; right: 5px; background: rgba(0, 0, 0, .6); border: 1px solid currentColor; }
+.t-card__time { display: block; font-size: 13px; letter-spacing: 0; }
+.t-card__title { font-size: 14.5px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.t-card__prize { font-size: 12.5px; letter-spacing: 0; text-transform: none; }
+.t-card__art--ludo { background: #1a0709; }
+.t-card__art--ludo img { height: 100%; width: 100%; max-width: none; object-fit: cover; filter: none; }
