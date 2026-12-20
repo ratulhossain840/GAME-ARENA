@@ -190,14 +190,14 @@
           t("w.limits", { min: GA.usd(m.min_deposit_cents), max: m.max_deposit_cents ? GA.usd(m.max_deposit_cents) : "—" })), preview);
         showPreview();
       }
-      send.addEventListener("click", function () {
+      send.addEventListener("click", async function () {
         var m = cur();
         if (cents() === null || !txn.value.trim()) { GA.toast(t("err.invalid_amount"), "error"); return; }
         var fd = new FormData();
         fd.append("method", m.method); fd.append("amount", GA.asciiDigits(amount.value).trim()); fd.append("txn_id", txn.value.trim());
         if (sender.value.trim()) { fd.append("sender", sender.value.trim()); }
-        if (file.files[0]) { fd.append("image", file.files[0]); }
         GA.setBusy(send, true);
+        if (file.files[0]) { fd.append("image", await API.compressImage(file.files[0])); }
         API.post("/api/v1/payments/deposits", fd).then(function () { GA.haptic("success"); GA.toast(t("w.depOk"), "ok"); GA.go("wallet"); })
           .catch(function (e) { GA.setBusy(send, false); GA.toast(GA.errorText(e), "error"); });
       });
