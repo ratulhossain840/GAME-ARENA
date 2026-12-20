@@ -39,6 +39,7 @@ KINDS: dict[str, tuple[str, str, str, str, bool]] = {
     "proof":            ("📸", "রেজাল্ট প্রুফ",        "proofs.review",    "proofs",      True),
     "ticket":           ("🆘", "সাপোর্ট মেসেজ",       "tickets.read",     "support",     True),
     "ban":              ("🚫", "ব্যান / আনব্যান",      "users.read",       "players",     False),
+    "match_soon":       ("⏰", "ম্যাচ শুরু হবে",       "tournaments.read", "tournaments", True),
 }
 COALESCE = ("join", "signup")         # many in one tick -> one Telegram message
 
@@ -69,7 +70,7 @@ def who_uid(uid: int) -> str:
 
 
 def record(kind: str, text_bn: str, *, uid: int | None = None, player_id: str | None = None,
-           ref: str | None = None, cents: int = 0) -> None:
+           ref: str | None = None, cents: int = 0, page: str | None = None) -> None:
     """Adds one event and bumps today's counters. Never raises."""
     if kind not in KINDS:
         return
@@ -80,7 +81,7 @@ def record(kind: str, text_bn: str, *, uid: int | None = None, player_id: str | 
         now = datetime.now(timezone.utc)
         fs.collection(db.STAFF_EVENTS).add({
             "kind": kind, "text_bn": text_bn[:300], "uid": uid, "player_id": player_id, "ref": ref,
-            "cents": int(cents or 0), "created_at": now, "delivered": False})
+            "cents": int(cents or 0), "page": page, "created_at": now, "delivered": False})
         upd = {f"{kind}_n": firestore.Increment(1)}
         if cents:
             upd[f"{kind}_cents"] = firestore.Increment(int(cents))
@@ -99,7 +100,7 @@ def public_event(eid: str, d: dict) -> dict:
     emoji, label, _perm, page, _push = KINDS.get(d.get("kind"), ("•", "ঘটনা", "overview.read", "home", False))
     return {"id": eid, "kind": d.get("kind"), "emoji": emoji, "label": label, "text": d.get("text_bn", ""),
             "uid": d.get("uid"), "player_id": d.get("player_id"), "ref": d.get("ref"),
-            "cents": d.get("cents", 0), "page": page, "at": _iso(d.get("created_at"))}
+            "cents": d.get("cents", 0), "page": d.get("page") or page, "at": _iso(d.get("created_at"))}
 
 
 def recent(limit: int = 30) -> list[dict]:
@@ -139,10 +140,29 @@ def today() -> dict:
             "proofs": g("proof_n"), "tickets": g("ticket_n")}
 
 
+def soon_matches(minutes: int = 90) -> list[dict]:
+    """Upcoming matches starting within the next hour and a half, so the team sees what is next."""
+    now = datetime.now(timezone.utc)
+    q = (db.get_db().collection(db.TOURNAMENTS).where("starts_at", ">", now - timedelta(minutes=30))
+         .where("starts_at", "<=", now + timedelta(minutes=minutes)).limit(30))
+    out = []
+    for s in q.stream():
+        d = s.to_dict()
+        if d.get("status") not in ("upcoming", "live"):
+            continue
+        game = d.get("game_id", "freefire")
+        out.append({"id": s.id, "game_id": game, "title": d.get("title_bn", s.id), "status": d["status"],
+                    "starts_at": _iso(d["starts_at"]), "joined": int(d.get("joined_count", 0)),
+                    "capacity": int(d.get("player_count", 0)) * int(d.get("max_rooms", 1)) if game != "ludo" else int(d.get("player_count", 4)),
+                    "page": f"{game}/{s.id}"})
+    out.sort(key=lambda r: r["starts_at"])
+    return out[:12]
+
+
 def dashboard(force: bool = False) -> dict:
     if not force and Cache.dash and Cache.dash[0] > time.monotonic():
         return Cache.dash[1]
-    out = {"counts": counts(), "today": today(), "events": recent(30),
+    out = {"counts": counts(), "today": today(), "events": recent(30), "soon": soon_matches(),
            "generated_at": datetime.now(timezone.utc).isoformat()}
     Cache.dash = (time.monotonic() + CACHE_SECONDS, out)
     return out
@@ -211,7 +231,7 @@ def deliver_due(send, limit: int = 60) -> dict:
             (groups.setdefault(kind, []).append(d.get("text_bn", "")) if kind in COALESCE else singles.append((kind, d)))
     msgs: list[tuple[str, str, str]] = []                        # (kind, text, page)
     for kind, d in singles:
-        msgs.append((kind, format_push(kind, d.get("text_bn", "")), KINDS[kind][3]))
+        msgs.append((kind, format_push(kind, d.get("text_bn", "")), d.get("page") or KINDS[kind][3]))
     for kind, texts in groups.items():
         msgs.append((kind, format_push(kind, texts[0]) if len(texts) == 1 else format_group(kind, texts), KINDS[kind][3]))
     for kind, text, page in msgs:
