@@ -28,7 +28,9 @@ TEXT_DEFAULTS = {
                  "৮. স্ক্রিনশটে আপনার গেমের নাম, কিল সংখ্যা ও ফলাফল পরিষ্কার দেখা যেতে হবে। ঝাপসা বা কাটা স্ক্রিনশট বাতিল হতে পারে।\n"
                  "৯. এডিট করা, ভুয়া বা অন্যের স্ক্রিনশট দিলে আইডি ব্যান হবে ও পুরস্কার বাতিল হবে।\n"
                  "১০. একই স্ক্রিনশট একবারের বেশি জমা দেওয়া যাবে না।\n"
-                 "১১. টিম প্রতিটি প্রুফ যাচাই করে পুরস্কার দেবে। টিমের সিদ্ধান্তই চূড়ান্ত।"),
+                 "১১. টিম প্রতিটি প্রুফ যাচাই করে পুরস্কার দেবে। টিমের সিদ্ধান্তই চূড়ান্ত।\n"
+                 "## ফ্রি টুর্নামেন্ট\n"
+                 "১২. ফ্রি টুর্নামেন্টে (যেমন শুক্রবারের ফ্রি ম্যাচ) শুধু তারাই খেলতে পারবে যারা অন্তত একবার টাকা দিয়ে কোনো ম্যাচে জয়েন করেছে। যারা কখনো টাকা দিয়ে জয়েন করেনি তারা ফ্রি টুর্নামেন্টে জয়েন করতে পারবে না।"),
     "rules_en": ("## General rules\n"
                  "1. No cheating. Playing for someone else, or letting someone else play for you, is not allowed.\n"
                  "2. No hacks, mods, scripts or third-party apps. If caught: ID ban and no reward.\n"
@@ -41,7 +43,9 @@ TEXT_DEFAULTS = {
                  "8. The screenshot must clearly show your in-game name, kills and result. Blurry or cropped screenshots may be rejected.\n"
                  "9. An edited, fake or someone else's screenshot means an ID ban and the reward is cancelled.\n"
                  "10. The same screenshot cannot be submitted more than once.\n"
-                 "11. The team checks every proof before paying. The team's decision is final."),
+                 "11. The team checks every proof before paying. The team's decision is final.\n"
+                 "## Free tournaments\n"
+                 "12. Free tournaments (for example the Friday free match) are only for players who have joined at least one match with a paid entry before. Players who never paid to join a match cannot join a free tournament."),
 }
 TEXT_DEFAULTS.update({
     "ludo_rules_bn": ("১. প্রতি ম্যাচে ৪ জন খেলবে। শুধু প্রথম স্থান অধিকারী পুরস্কার পাবেন, অন্য কেউ কিছু পাবেন না।\n"
