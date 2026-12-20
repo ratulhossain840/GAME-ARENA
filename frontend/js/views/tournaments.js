@@ -106,11 +106,11 @@
   I18N.add({
     bn: {
       "tour.today": "আজ", "tour.tomorrow": "আগামীকাল", "tour.slotsLeft": "এই রুমে ফাঁকা {n}টি", "tour.full": "পূর্ণ",
-      "tour.noKill": "কিলের পুরস্কার নেই", "tour.freeNote": "ফ্রি টুর্নামেন্ট: জয়েন করতে টাকা লাগে না। শুধু বুইয়া জিতলে পুরস্কার।",
+      "tour.noKill": "কিলের পুরস্কার নেই", "tour.freeNote": "ফ্রি টুর্নামেন্ট: জয়েন করতে টাকা লাগে না, তবে আগে অন্তত একবার টাকা দিয়ে কোনো ম্যাচে জয়েন করে থাকতে হবে। শুধু বুইয়া জিতলে পুরস্কার।",
       "tour.details": "বিস্তারিত", "tour.joinNow": "জয়েন নাউ",
       "tour.how": "কীভাবে কাজ করে",
       "tour.s1": "জয়েন করলে এন্ট্রি ফি আপনার ব্যালেন্স থেকে কেটে নেওয়া হবে (ফ্রি হলে কিছু কাটবে না)।",
-      "tour.s2": "ম্যাচ শুরুর {m} মিনিট আগে এই পেজে রুম আইডি ও পাসওয়ার্ড দেখা যাবে। নোটিফিকেশনও যাবে।",
+      "tour.s2": "টিম ম্যাচ শুরু করলে এই পেজে রুম আইডি ও পাসওয়ার্ড দেখা যাবে। নোটিফিকেশনও যাবে।",
       "tour.s3": "রুমে ঢুকে ঠিক সময়ে ম্যাচ খেলুন। নিয়ম ভাঙলে পুরস্কার মিলবে না।",
       "tour.s4": "ম্যাচ শেষ হওয়ার {p} মিনিটের মধ্যে এই পেজে কিল সংখ্যা ও বুইয়ার স্ক্রিনশট জমা দিন। দেরিতে জমা নেওয়া হবে না।",
       "tour.s5": "টিম স্ক্রিনশট মিলিয়ে দেখবে। ঠিক হলে পুরস্কার আপনার ব্যালেন্সে যোগ হবে।",
@@ -118,8 +118,10 @@
       "tour.roomSoonBody": "ম্যাচ শুরুর {m} মিনিট আগে এখানে দেখা যাবে। তখন আইডি ও পাসওয়ার্ড কপি করে Free Fire-এ রুমে ঢুকবেন।",
       "tour.roomIn": "দেখা যাবে আর", "tour.roomWait": "রুম আইডি এখনো দেওয়া হয়নি",
       "tour.roomWaitBody": "টিম শীঘ্রই রুমের তথ্য দেবে। এই পেজ খোলা রাখুন, নিজে থেকেই আপডেট হবে। নোটিফিকেশনও পাবেন।",
+      "tour.roomTeamBody": "টিম ম্যাচ শুরু করলেই এখানে রুম আইডি ও পাসওয়ার্ড দেখা যাবে এবং আপনি নোটিফিকেশন পাবেন। এই পেজ খোলা রাখুন, নিজে থেকেই আপডেট হবে।",
+      "tour.roomTeamBodyLudo": "টিম ম্যাচ শুরু করলেই এখানে রুম আইডি দেখা যাবে এবং আপনি নোটিফিকেশন পাবেন। এই পেজ খোলা রাখুন, নিজে থেকেই আপডেট হবে।",
       "tour.roomReady": "আপনার রুম প্রস্তুত", "tour.startsIn": "ম্যাচ শুরু হবে আর",
-      "tour.roomNeedJoin": "জয়েন করলে ম্যাচ শুরুর {m} মিনিট আগে এখানে রুম আইডি ও পাসওয়ার্ড দেখতে পাবেন।",
+      "tour.roomNeedJoin": "জয়েন করলে টিম ম্যাচ শুরু করার সাথে সাথে এখানে রুম আইডি ও পাসওয়ার্ড দেখতে পাবেন।",
       "tour.proofDeadline": "ম্যাচ শেষ হওয়ার {p} মিনিটের মধ্যে জমা দিতে হবে। এর পরে জমা নেওয়া হবে না।",
       "tour.rulesAll": "নিয়মাবলি", "tour.rulesThis": "এই টুর্নামেন্টের বিশেষ নিয়ম",
       "tour.rulesCheck2": "আমি সব নিয়ম পড়েছি এবং মানতে রাজি। ম্যাচ শেষের {p} মিনিটের মধ্যে রেজাল্ট জমা না দিলে পুরস্কার পাব না, এটাও জানি।",
@@ -129,11 +131,11 @@
     },
     en: {
       "tour.today": "Today", "tour.tomorrow": "Tomorrow", "tour.slotsLeft": "{n} slots left in this room", "tour.full": "Full",
-      "tour.noKill": "No kill reward", "tour.freeNote": "Free tournament: no entry fee. Only a Booyah wins a prize.",
+      "tour.noKill": "No kill reward", "tour.freeNote": "Free tournament: no entry fee, but you must have joined at least one paid match before. Only a Booyah wins a prize.",
       "tour.details": "Details", "tour.joinNow": "Join now",
       "tour.how": "How it works",
       "tour.s1": "When you join, the entry fee is taken from your balance (nothing is taken if it is free).",
-      "tour.s2": "{m} minutes before the match starts, the Room ID and password appear on this page. You also get a notification.",
+      "tour.s2": "When the team starts the match, the Room ID and password appear on this page. You also get a notification.",
       "tour.s3": "Enter the room and play on time. Breaking the rules means no reward.",
       "tour.s4": "Within {p} minutes after the match ends, submit your kill count and a Booyah screenshot on this page. Late proofs are not accepted.",
       "tour.s5": "The team checks the screenshot. If correct, the reward is added to your balance.",
@@ -141,8 +143,10 @@
       "tour.roomSoonBody": "They appear here {m} minutes before the match starts. Then copy them and enter the room in Free Fire.",
       "tour.roomIn": "Shows in", "tour.roomWait": "Room ID not given yet",
       "tour.roomWaitBody": "The team will add the room details soon. Keep this page open, it updates by itself. You will also get a notification.",
+      "tour.roomTeamBody": "As soon as the team starts the match, the Room ID and password show here and you get a notification. Keep this page open, it updates by itself.",
+      "tour.roomTeamBodyLudo": "As soon as the team starts the match, the Room ID shows here and you get a notification. Keep this page open, it updates by itself.",
       "tour.roomReady": "Your room is ready", "tour.startsIn": "Match starts in",
-      "tour.roomNeedJoin": "After you join, the Room ID and password show here {m} minutes before the match starts.",
+      "tour.roomNeedJoin": "After you join, the Room ID and password show here as soon as the team starts the match.",
       "tour.proofDeadline": "Submit within {p} minutes after the match ends. Later submissions are not accepted.",
       "tour.rulesAll": "Rules", "tour.rulesThis": "Special rules for this tournament",
       "tour.rulesCheck2": "I have read and accept all the rules. I also know I get no reward if I do not submit my result within {p} minutes after the match ends.",
@@ -158,7 +162,7 @@
       "tour.ludoPrize": "প্রথম স্থান", "tour.seatsLeft": "ফাঁকা সিট {n}টি", "tour.perMatch": "ম্যাচে খেলোয়াড়",
       "tour.ludoNote": "লুডু কিং: ম্যাচে ৪ জন খেলবে। শুধু প্রথম স্থান অধিকারী পুরস্কার পাবেন, অন্য কেউ কিছু পাবেন না।",
       "tour.l1": "জয়েন করার সময় আপনার Ludo King প্রোফাইলের নাম (বা আইডি) লিখবেন। জয়েন ফি আপনার ব্যালেন্স থেকে কেটে নেওয়া হবে।",
-      "tour.l2": "ম্যাচ শুরুর {m} মিনিট আগে এই পেজে রুম আইডি দেখা যাবে। পাসওয়ার্ড লাগে না। নোটিফিকেশনও যাবে।",
+      "tour.l2": "টিম ম্যাচ শুরু করলে এই পেজে রুম আইডি দেখা যাবে। পাসওয়ার্ড লাগে না। নোটিফিকেশনও যাবে।",
       "tour.l3": "Ludo King অ্যাপে রুম আইডি দিয়ে ঢুকে ঠিক সময়ে ম্যাচ খেলুন।",
       "tour.l4": "ম্যাচ শেষে যিনি প্রথম হবেন, তিনি {p} মিনিটের মধ্যে এই পেজে জয়ের স্কিনশট জমা দেবেন। দেরিতে জমা নেওয়া হবে না।",
       "tour.l5": "টিম স্কিনশট মিলিয়ে দেখবে। ঠিক হলে পুরস্কার আপনার ব্যালেন্সে যোগ হবে।",
@@ -180,7 +184,7 @@
       "tour.ludoPrize": "First place", "tour.seatsLeft": "{n} seats left", "tour.perMatch": "Players per match",
       "tour.ludoNote": "Ludo King: 4 players per match. Only the first place wins a prize; nobody else gets anything.",
       "tour.l1": "When you join you type your Ludo King profile name (or ID). The entry fee is taken from your balance.",
-      "tour.l2": "{m} minutes before the match starts, the Room ID appears on this page. No password is needed. You also get a notification.",
+      "tour.l2": "When the team starts the match, the Room ID appears on this page. No password is needed. You also get a notification.",
       "tour.l3": "Enter the room with the Room ID in the Ludo King app and play on time.",
       "tour.l4": "After the match, the winner submits the winning screenshot on this page within {p} minutes. Late proofs are not accepted.",
       "tour.l5": "The team checks the screenshot. If correct, the prize is added to your balance.",
@@ -336,12 +340,12 @@
     var file = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp" });
     var send = h("button", { class: "btn btn--block", type: "button", text: t("tour.send"), style: "margin-top:14px" });
     var mine = h("div", { style: "margin-top:12px" });
-    send.addEventListener("click", function () {
+    send.addEventListener("click", async function () {
       if (!file.files[0]) { GA.toast(t("tour.shot"), "error"); return; }
       var fd = new FormData();
       fd.append("match_code", matchCode); fd.append("result_type", ludo ? "booyah" : type.value);
-      fd.append("kills", ludo ? "0" : String(parseInt(kills.value, 10) || 0)); fd.append("image", file.files[0]);
-      GA.setBusy(send, true);
+      fd.append("kills", ludo ? "0" : String(parseInt(kills.value, 10) || 0)); GA.setBusy(send, true);
+      fd.append("image", await API.compressImage(file.files[0]));
       API.post("/api/v1/proofs", fd).then(function () { GA.toast(t("tour.proofOk"), "ok"); file.value = ""; GA.setBusy(send, false); loadMine(); })
         .catch(function (e) { GA.setBusy(send, false); GA.toast(GA.errorText(e), "error"); });
     });
@@ -383,22 +387,22 @@
           if (r.tournament_status === "live" || r.tournament_status === "completed") { proofBox(r.match_code, box, x); }
           return;
         }
-        revealMs = new Date(r.reveal_at).getTime();
-        var cd = h("div", { class: "countdown" }), startCd = h("div", { class: "item__d", style: "text-align:center" });
-        var waiting = Date.now() >= revealMs;
+        var startCd = h("div", { class: "countdown" });
         box.replaceChildren(h("div", { class: "room-lock" }, [
-          h("h3", { text: waiting ? t("tour.roomWait") : t(isLudo(x) ? "tour.roomSoonLudo" : "tour.roomSoon") }), slot,
-          h("p", { class: "item__d", text: waiting ? t("tour.roomWaitBody") : t(isLudo(x) ? "tour.roomSoonBodyLudo" : "tour.roomSoonBody", { m: I18N.num(x.reveal_minutes || 15) }) }),
-          waiting ? null : h("div", { class: "item__d", text: t("tour.roomIn") }), waiting ? null : cd, startCd]));
+          h("h3", { text: t("tour.roomWait") }), slot,
+          h("p", { class: "item__d", text: t(isLudo(x) ? "tour.roomTeamBodyLudo" : "tour.roomTeamBody") }),
+          h("div", { class: "item__d", text: t("tour.startsIn") }), startCd]));
         function paint() {
-          var left = revealMs - Date.now();
-          if (!waiting && left <= 0) { clearInterval(tick); tick = null; load(); return; }
-          if (!waiting) { cd.textContent = hms(left); }
           var toStart = new Date(x.starts_at).getTime() - Date.now();
-          startCd.textContent = toStart > 0 ? t("tour.startsIn") + " " + hms(toStart) : "";
+          startCd.textContent = toStart > 0 ? hms(toStart) : "";
         }
         paint(); tick = later(paint, 1000);
-        if (waiting && !pollId) { pollId = later(load, 20000); }          // ask again until the team adds the room
+        // Quietly ask every 15 seconds; the room appears here as soon as the team presses "start match".
+        if (!pollId) {
+          pollId = later(function () {
+            API.get("/api/v1/tournaments/" + x.id + "/room").then(function (q) { if (q.revealed) { clearInterval(pollId); pollId = null; load(); } }).catch(function () {});
+          }, 15000);
+        }
         if (r.tournament_status === "live" || r.tournament_status === "completed") { proofBox(r.match_code, box, x); }
       }).catch(function () { box.replaceChildren(); });
     }
