@@ -45,7 +45,7 @@ class Settings:
             firebase_credentials_file=os.environ.get("FIREBASE_CREDENTIALS_FILE", ""),
             initdata_max_age_seconds=_int("INITDATA_MAX_AGE_SECONDS", 3600),
             staff_session_minutes=_int("STAFF_SESSION_MINUTES", 60),
-            upload_max_bytes=_int("UPLOAD_MAX_BYTES", 5 * 1024 * 1024),
+            upload_max_bytes=_int("UPLOAD_MAX_BYTES", 10 * 1024 * 1024),
             imgbb_api_key=os.environ.get("IMGBB_API_KEY", ""),
             gameskinbo_api_key=os.environ.get("GAMESKINBO_API_KEY", ""),
             gameskinbo_rpm=_int("GAMESKINBO_RPM", 5),
