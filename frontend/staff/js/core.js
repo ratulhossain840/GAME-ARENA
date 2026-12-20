@@ -68,6 +68,11 @@
     if (e.code === "network") { return "No connection to the server."; }
     var d = e.detail;
     if (d && typeof d === "object" && !Array.isArray(d) && d.message_bn) { return d.message_bn; }
+    var BN = { room_credentials_missing: "আগে রুম আইডি (ও পাসওয়ার্ড) দিন, তারপর ম্যাচ শুরু করুন।", tournament_not_editable: "ম্যাচ শেষ বা বাতিল হয়ে গেছে, তাই আর বদলানো যায় না।",
+      start_time_too_soon: "নতুন সময় এখন থেকে অন্তত ৫ মিনিট পরে হতে হবে।", tournament_not_found: "ম্যাচটি পাওয়া যায়নি (হয়তো ডিলেট হয়েছে)।", invalid_status_transition: "এই অবস্থায় এই কাজ করা যায় না।",
+      free_needs_paid_entry: "ফ্রি ম্যাচে শুধু তারাই খেলবে যারা আগে টাকা দিয়ে জয়েন করেছে।", email_already_exists: "এই ইমেইল দিয়ে আগেই অ্যাকাউন্ট আছে।", telegram_id_in_use: "এই টেলিগ্রাম আইডি অন্য কারো অ্যাকাউন্টে আছে।",
+      invalid_telegram_id: "টেলিগ্রাম আইডি ঠিক নয় (শুধু সংখ্যা)।", password_too_short: "পাসওয়ার্ড কমপক্ষে ১২ অক্ষরের হতে হবে।", invalid_email: "ইমেইল ঠিক নয়।", forbidden: "এই কাজ আপনার দায়িত্বে নেই।" };
+    if (BN[e.code]) { return BN[e.code]; }
     return e.code || "error";
   }
 
@@ -128,6 +133,18 @@
     return h("div", { class: "tabs", role: "tablist" }, names.map(function (n) {
       return h("button", { class: "tab", type: "button", role: "tab", "aria-selected": String(n[0] === current), text: n[1], onclick: function () { onPick(n[0]); } });
     }));
+  };
+  // In-app image viewer (links with target=_blank do not open inside the Telegram WebView).
+  S.lightbox = function (url) {
+    if (!url) { return; }
+    var box = h("div", { style: "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px" });
+    function close() { box.remove(); }
+    var img = h("img", { src: url, alt: "", referrerpolicy: "no-referrer", style: "max-width:100%;max-height:78vh;object-fit:contain;border-radius:8px" });
+    var bar = h("div", { class: "row", style: "margin-top:12px;justify-content:center" }, [
+      h("button", { class: "btn", type: "button", text: "✕ বন্ধ করুন", onclick: close }),
+      h("a", { class: "btn btn--ghost", href: url, target: "_blank", rel: "noopener noreferrer", text: "নতুন ট্যাবে খুলুন" })]);
+    box.addEventListener("click", function (ev) { if (ev.target === box) { close(); } });
+    box.appendChild(img); box.appendChild(bar); document.body.appendChild(box);
   };
   // Runs an action button: disables it, reports errors, reloads on success.
   S.act = async function (btn, fn, okMsg, reload) {
@@ -201,7 +218,9 @@
   var META = {
     overview: ["", "আজকের কাজের সারসংক্ষেপ। নিচের কার্ডে চাপ দিয়ে সরাসরি কাজে যান।"],
     payments: ["টাকা", "প্লেয়ারদের ডিপোজিট অ্যাপ্রুভ/বাতিল করুন এবং উইথড্রের টাকা পাঠিয়ে \"পেইড\" করুন। এখানে প্রতিটি কাজ ভালো করে মিলিয়ে করুন।"],
-    tournaments: ["টুর্নামেন্ট", "নতুন টুর্নামেন্ট বানান, রুম আইডি ও পাসওয়ার্ড দিন, ম্যাচ শুরু/শেষ করুন।"],
+    freefire: ["টুর্নামেন্ট", "শুধু ফ্রি ফায়ার ম্যাচ। বানান, সময় বদলান, রুম আইডি ও পাসওয়ার্ড দিন, ম্যাচ শুরু ও শেষ করুন, প্রয়োজনে ডিলেট করুন।"],
+    ludo: ["টুর্নামেন্ট", "শুধু লুডু কিং ম্যাচ। বানান, সময় বদলান, রুম আইডি দিন, ম্যাচ শুরু ও শেষ করুন, প্রয়োজনে ডিলেট করুন।"],
+    tournaments: ["", ""],
     proofs: ["টুর্নামেন্ট", "প্লেয়াররা ম্যাচ শেষে যে স্ক্রিনশট দিয়েছে তা দেখে কিল ও বুইয়া ঠিক থাকলে অ্যাপ্রুভ করুন। অ্যাপ্রুভ করলে পুরস্কার ব্যালেন্সে যোগ হয়।"],
     players: ["প্লেয়ার", "যেকোনো Free Fire UID দিয়ে প্লেয়ারের নাম, লেভেল ইত্যাদি দেখুন।"],
     users: ["প্লেয়ার", "প্লেয়ারকে খুঁজুন, ব্যালেন্স ও লেনদেন দেখুন, ব্যান বা সমন্বয় করুন।"],
@@ -213,7 +232,7 @@
     audit: ["সেটআপ", "কে কখন কী করেছে তার লগ।"],
     security: ["সেটআপ", "নিজের পাসওয়ার্ড বদলান এবং ২-ধাপ নিরাপত্তা (2FA) চালু করুন।"]
   };
-  var ORDER = ["overview", "payments", "tournaments", "proofs", "players", "users", "support", "notify", "settings", "accounts", "audit", "security"];
+  var ORDER = ["overview", "payments", "freefire", "ludo", "proofs", "players", "users", "support", "notify", "settings", "accounts", "audit", "security"];
   function route() { return (location.hash || "#/overview").replace(/^#\/?/, "").split("/")[0] || "overview"; }
   function allowed() { return ORDER.filter(function (n) { var v = S.views[n]; return v && (!v.perm || can(v.perm)); }); }
   S.meta = META; S.allowed = allowed;
@@ -289,7 +308,8 @@
     document.getElementById("pageTitle").textContent = v ? tr(v.label) : "";
     hooks = [];
     fill(side, sideContent());
-    if (!v || (v.perm && !can(v.perm))) { fill(main, h("div", { class: "card", text: "Not available for your role." })); return; }
+    if (!v) { if (location.hash !== "#/overview") { location.replace("#/overview"); } return; }
+    if (v.perm && !can(v.perm)) { fill(main, h("div", { class: "card", text: "এই পেজটি আপনার দায়িত্বের মধ্যে নেই। বাঁ পাশের মেনু থেকে অন্য পেজ বেছে নিন।" })); return; }
     var holder = h("div");
     fill(main, [name === "overview" ? null : h("div", { class: "intro" }, [h("b", { text: v.label }), h("span", { text: (META[name] || [])[1] || "" })]), holder]);
     window.scrollTo(0, 0);
