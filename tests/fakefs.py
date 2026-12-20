@@ -33,6 +33,8 @@ class Ref:
         self.fs, self.col, self.id = fs, col, id_
 
     def get(self, transaction=None):
+        if transaction is not None and getattr(transaction, "wrote", False):
+            raise AssertionError("Firestore transactions must do ALL reads before any write")
         return Snap(self, self.fs.data.get(self.col, {}).get(self.id))
 
     def _put(self, data, merge=False):
@@ -108,10 +110,10 @@ class Col(Query):
 
 
 class Tx:
-    def __init__(self, fs): self.fs = fs
-    def set(self, ref, data, merge=False): ref.set(data, merge)
-    def update(self, ref, data): ref.update(data)
-    def delete(self, ref): ref.delete()
+    def __init__(self, fs): self.fs = fs; self.wrote = False
+    def set(self, ref, data, merge=False): self.wrote = True; ref.set(data, merge)
+    def update(self, ref, data): self.wrote = True; ref.update(data)
+    def delete(self, ref): self.wrote = True; ref.delete()
 
 
 class Batch(Tx):
