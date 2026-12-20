@@ -66,7 +66,32 @@
     return data;
   }
 
+  // Shrinks a phone screenshot/photo (canvas -> JPEG, max 1600px) so uploads stay small and fast. Falls back to the original file.
+  function compressImage(file) {
+    return new Promise(function (resolve) {
+      try {
+        if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 400 * 1024) { resolve(file); return; }
+        var url = URL.createObjectURL(file), img = new Image();
+        img.onload = function () {
+          try {
+            var max = 1600, w = img.naturalWidth, hgt = img.naturalHeight, k = Math.min(1, max / Math.max(w, hgt));
+            var c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(hgt * k);
+            c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+            URL.revokeObjectURL(url);
+            c.toBlob(function (b) {
+              if (!b || b.size >= file.size) { resolve(file); return; }
+              resolve(new File([b], (file.name || "image").replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" }));
+            }, "image/jpeg", 0.85);
+          } catch (e) { resolve(file); }
+        };
+        img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+        img.src = url;
+      } catch (e) { resolve(file); }
+    });
+  }
+
   window.API = {
+    compressImage: compressImage,
     ApiError: ApiError,
     setToken: function (t) { token = t; },
     hasToken: function () { return !!token; },
