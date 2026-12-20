@@ -125,6 +125,7 @@
     if (!e) { return t("err.generic"); }
     if (e.code === "network") { return t("err.network"); }
     if (e.status === 429 || e.code === "rate_limited") { return t("err.rate_limited"); }
+    if (e.status === 413) { return t("err.upload_too_big"); }
     var key = "err." + e.code;
     var s = t(key);
     return s === key ? t("err.generic") : s;
