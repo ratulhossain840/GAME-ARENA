@@ -48,11 +48,11 @@
     API.get("/api/v1/support/categories").then(function (r) {
       (r.categories || []).forEach(function (c) { cat.appendChild(h("option", { value: c.id, text: GA.pick(c) })); });
     }).catch(function () {});
-    send.addEventListener("click", function () {
+    send.addEventListener("click", async function () {
       var fd = new FormData();
       fd.append("category", cat.value); fd.append("subject", subject.value.trim()); fd.append("message", msg.value.trim());
-      if (file.files[0]) { fd.append("attachment", file.files[0]); }
       GA.setBusy(send, true);
+      if (file.files[0]) { fd.append("attachment", await API.compressImage(file.files[0])); }
       API.post("/api/v1/support/tickets", fd).then(function (r) { GA.toast(t("s.sent"), "ok"); GA.go("support/" + r.ticket.ticket_code); })
         .catch(function (e) { GA.setBusy(send, false); GA.toast(GA.errorText(e), "error"); });
     });
