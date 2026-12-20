@@ -41,6 +41,7 @@ FF_UID_RE = re.compile(r"^[0-9]{6,14}$")     # ASCII only: \d would also match B
 _BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 _NAME_BAD = re.compile(r"[\x00-\x1f\x7f<>]")
 REMINDER_MINUTES = 15
+STAFF_REMINDER_MINUTES = 30           # the team is reminded this long before a match is due to start
 REVEAL_MINUTES_BEFORE = 15            # Free Fire: room ID and password appear this many minutes before the start
 GAMES = {
     "freefire": {"reveal_minutes": 15, "needs_uid": True, "has_password": True},
@@ -183,6 +184,7 @@ def public_tournament(tid: str, d: dict, now: datetime | None = None) -> dict:
         "reveal_minutes": cfg["reveal_minutes"], "proof_window_minutes": PROOF_WINDOW_MINUTES,
         "needs_uid": cfg["needs_uid"], "has_password": cfg["has_password"],
         "completed_at": _iso(d.get("completed_at")),
+        "free_requires_paid_entry": int(d.get("entry_cents", 0)) == 0,
     }
 
 
@@ -281,12 +283,13 @@ def _join_tx(fs, uid: int, tid: str, ff_uid: str | None, ff_name: str | None, en
         room_no, slot, cap = plan["room_no"], plan["slot"], plan["capacity"]
         room_code, match_code = f"{tid}-R{room_no}", f"M-{tid}-{room_no}"
         room_ref = fs.collection(db.GAME_ROOMS).document(room_code)
+        r_snap = room_ref.get(transaction=tx)                 # a read: must stay above every write below
         now = firestore.SERVER_TIMESTAMP
         if slot == 1:                                         # first player opens the room + match
-            tx.set(room_ref, {"room_code": room_code, "tournament_id": tid, "room_no": room_no,
-                              "capacity": cap, "filled": 1, "status": "open", "match_code": match_code,
-                              "room_id_enc": "", "room_password_enc": "",
-                              "reveal_at": reveal_time(t["starts_at"], game), "game_id": game, "created_at": now})
+            if r_snap.exists:                                 # room 1 is made with the match: keep the Room ID staff already typed
+                tx.update(room_ref, {"capacity": cap, "filled": 1, "status": "open"})
+            else:
+                tx.set(room_ref, room_doc(tid, room_no, cap, match_code, t["starts_at"], game, filled=1))
             tx.set(fs.collection(db.MATCHES).document(match_code), {
                 "match_code": match_code, "room_code": room_code, "tournament_id": tid,
                 "game_id": game, "status": "scheduled", "scheduled_at": t["starts_at"],
@@ -306,6 +309,25 @@ def _join_tx(fs, uid: int, tid: str, ff_uid: str | None, ff_name: str | None, en
         return {"room_no": room_no, "slot_no": slot, "room_code": room_code, "match_code": match_code}
 
     return _run(fs.transaction())
+
+
+def room_doc(tid: str, room_no: int, cap: int, match_code: str, starts_at: datetime, game: str, filled: int = 0) -> dict:
+    from firebase_admin import firestore
+
+    return {"room_code": f"{tid}-R{room_no}", "tournament_id": tid, "room_no": room_no, "capacity": cap,
+            "filled": filled, "status": "open", "match_code": match_code, "room_id_enc": "", "room_password_enc": "",
+            "reveal_at": reveal_time(starts_at, game), "game_id": game, "created_at": firestore.SERVER_TIMESTAMP}
+
+
+def has_paid_entry(uid: int) -> bool:
+    """True once the player has paid a real entry fee for any match (kept as a flag on the account, so deleting
+    old matches never takes it away). Older accounts are recognised by their registrations."""
+    fs = db.get_db()
+    snap = fs.collection(db.USERS).document(str(uid)).get()
+    if snap.exists and (snap.to_dict() or {}).get("paid_entry_at"):
+        return True
+    regs = fs.collection(db.TOURNAMENT_PLAYERS).where("uid", "==", uid).limit(100).stream()
+    return any(int(r.to_dict().get("entry_paid", 0)) > 0 and r.to_dict().get("status") != "refunded" for r in regs)
 
 
 def _name_key(name: str) -> str:
@@ -330,6 +352,8 @@ def join(uid: int, tid: str, ff_uid_raw: str | None = None, ff_name_raw: str | N
     if t["status"] != "upcoming" or datetime.now(timezone.utc) >= t["starts_at"]:
         raise TournamentError("registration_closed", 409)
     entry = int(t.get("entry_cents", 0))
+    if entry == 0 and not has_paid_entry(uid):               # free matches (e.g. the Friday one) are for players who have paid before
+        raise TournamentError("free_needs_paid_entry", 403)
     suffix = secrets.token_hex(6)          # a fresh key per attempt: a refund must never block a retry
     if entry > 0:
         wallet.apply_tx(uid, "balance", -entry, "ff_entry", key=f"ff_entry_{tid}_{suffix}",
@@ -345,6 +369,13 @@ def join(uid: int, tid: str, ff_uid_raw: str | None = None, ff_name_raw: str | N
                 log.critical("REFUND FAILED uid=%s tournament=%s amount=%s", uid, tid, entry, exc_info=True)
         raise
     _cache.clear()
+    if entry > 0:
+        try:
+            from firebase_admin import firestore
+
+            fs.collection(db.USERS).document(str(uid)).update({"paid_entry_at": firestore.SERVER_TIMESTAMP})
+        except Exception:                                      # noqa: BLE001
+            log.warning("could not flag paid entry for %s", uid)
     notifications.notify(
         uid, "tournament", "টুর্নামেন্টে নিবন্ধন সফল", "Tournament registration confirmed",
         f"আপনি {t['title_bn']}-এ রুম {result['room_no']}, স্লট {result['slot_no']}-এ নিবন্ধিত হয়েছেন। "
@@ -353,12 +384,13 @@ def join(uid: int, tid: str, ff_uid_raw: str | None = None, ff_name_raw: str | N
         f"Match ID: {result['match_code']}.", link=f"/tournaments/{tid}")
     label = f"লুডু নাম: {ff_name}" if game_of(t) == "ludo" else f"UID {ff_uid}"
     staff_events.record("join", f"{staff_events.who_uid(uid)} → {t['title_bn']} ({tid}), ম্যাচ {result['match_code']}, {label}",
-                        uid=uid, ref=tid, cents=entry)
+                        uid=uid, ref=tid, cents=entry, page=f"{game_of(t)}/{tid}")
     return result
 
 
 def room_for_user(uid: int, tid: str) -> dict:
-    """Room details for a registered player. ID and password appear only after the reveal time."""
+    """Room details for a registered player. They appear when the team starts the match (status 'live'),
+    not at a fixed clock time: the team decides when, and has typed the Room ID beforehand."""
     fs = db.get_db()
     p = fs.collection(db.TOURNAMENT_PLAYERS).document(f"{tid}__{uid}").get()
     if not p.exists:
@@ -367,11 +399,11 @@ def room_for_user(uid: int, tid: str) -> dict:
     t = fs.collection(db.TOURNAMENTS).document(tid).get().to_dict()
     room = fs.collection(db.GAME_ROOMS).document(reg["room_code"]).get().to_dict()
     now = datetime.now(timezone.utc)
-    revealed = (t["status"] in ("upcoming", "live") and reg["status"] == "registered"
-                and now >= room["reveal_at"] and bool(room.get("room_id_enc")))
+    revealed = t["status"] == "live" and reg["status"] == "registered" and bool(room.get("room_id_enc"))
     game = game_of(t)
     out = {"room_no": room["room_no"], "slot_no": reg["slot_no"], "match_code": reg["match_code"],
-           "reveal_at": _iso(room["reveal_at"]), "revealed": revealed, "tournament_status": t["status"],
+           "reveal_at": _iso(room["reveal_at"]), "starts_at": _iso(t["starts_at"]), "revealed": revealed,
+           "tournament_status": t["status"],
            "game_id": game, "has_password": GAMES[game]["has_password"]}
     if revealed:
         out["room_id"] = unseal(room["room_id_enc"])
@@ -415,7 +447,12 @@ def _doc(staff_id: str, data: dict) -> dict:
 def create_tournament(staff_id: str, data: dict, announce: bool = True) -> str:
     data = _prepare(data)
     tid = f"T{db.next_sequence('tournament'):05d}"
-    db.get_db().collection(db.TOURNAMENTS).document(tid).set(_doc(staff_id, data))
+    fs = db.get_db()
+    batch = fs.batch()
+    batch.set(fs.collection(db.TOURNAMENTS).document(tid), _doc(staff_id, data))
+    batch.set(fs.collection(db.GAME_ROOMS).document(f"{tid}-R1"),
+              room_doc(tid, 1, data["player_count"], f"M-{tid}-1", data["starts_at"], data["game_id"]))
+    batch.commit()
     _cache.clear()
     if announce:
         _announce_new(tid, data)
@@ -448,6 +485,8 @@ def create_many(staff_id: str, data: dict, count: int, interval_minutes: int) ->
         tid = f"T{start + i:05d}"
         ids.append(tid)
         batch.set(fs.collection(db.TOURNAMENTS).document(tid), _doc(staff_id, row))
+        batch.set(fs.collection(db.GAME_ROOMS).document(f"{tid}-R1"),
+                  room_doc(tid, 1, row["player_count"], f"M-{tid}-1", row["starts_at"], row["game_id"]))
     batch.commit()
     _cache.clear()
     _announce_batch(ids, data, count=len(ids), interval_minutes=interval_minutes)
@@ -510,11 +549,19 @@ def _announce_new(tid: str, data: dict) -> None:
 
 
 def set_room_credentials(room_code: str, room_id: str, room_password: str = "") -> None:
-    ref = db.get_db().collection(db.GAME_ROOMS).document(room_code)
+    """The team can type or change the Room ID (and password) any time after the match is created, until it is
+    finished. Players see it only once the match is started. Changing it after the start tells the players."""
+    fs = db.get_db()
+    ref = fs.collection(db.GAME_ROOMS).document(room_code)
     snap = ref.get()
     if not snap.exists:
         raise TournamentError("room_not_found", 404)
-    game = game_of(snap.to_dict())
+    room = snap.to_dict()
+    game = game_of(room)
+    t_snap = fs.collection(db.TOURNAMENTS).document(room["tournament_id"]).get()
+    status = (t_snap.to_dict() or {}).get("status") if t_snap.exists else None
+    if status not in ("upcoming", "live"):
+        raise TournamentError("tournament_not_editable", 409)
     room_id, room_password = (room_id or "").strip(), (room_password or "").strip()
     if not 3 <= len(room_id) <= 40:
         raise TournamentError("invalid_credentials")
@@ -524,6 +571,13 @@ def set_room_credentials(room_code: str, room_id: str, room_password: str = "") 
     else:
         room_password = ""                                    # Ludo has no password
     ref.update({"room_id_enc": seal(room_id), "room_password_enc": seal(room_password)})
+    if status == "live" and room.get("room_id_enc"):          # a correction while players are already inside
+        for r in _participants_raw(room["tournament_id"]):
+            if r.get("room_code") == room_code and r["status"] == "registered":
+                notifications.notify(r["uid"], "match", "রুমের তথ্য বদলেছে", "Room details changed",
+                                     "ম্যাচের রুমের তথ্য বদলানো হয়েছে। অ্যাপ খুলে নতুন রুম আইডি দেখুন।",
+                                     "The room details were updated. Open the app for the new Room ID.",
+                                     link=f"/tournaments/{room['tournament_id']}")
 
 
 def _participants_raw(tid: str) -> list[dict]:
@@ -566,6 +620,10 @@ def set_status(tid: str, new_status: str) -> None:
     t = snap.to_dict()
     if new_status not in STATUS_FLOW.get(t["status"], set()):
         raise TournamentError("invalid_status_change", 409)
+    if new_status == "live":                                   # players get the Room ID the moment the match starts
+        missing = [r for r in rooms_for_staff(tid) if r["filled"] > 0 and not r["credentials_set"]]
+        if missing or (int(t.get("joined_count", 0)) == 0 and not any(r["credentials_set"] for r in rooms_for_staff(tid))):
+            raise TournamentError("room_credentials_missing", 409)
     ref.update({"status": new_status, **({"completed_at": datetime.now(timezone.utc)} if new_status == "completed" else {})})
     _cache.clear()
     ludo = game_of(t) == "ludo"
@@ -578,8 +636,8 @@ def set_status(tid: str, new_status: str) -> None:
             except Exception:                                  # noqa: BLE001
                 log.exception("Channel post for %s failed", tid)
         _notify_participants(tid, "match", "ম্যাচ শুরু হয়েছে", "Match is live",
-                             f"{t['title_bn']} শুরু হয়েছে। রুমের তথ্য অ্যাপে দেখুন।",
-                             f"{t['title_en']} has started. Check the room details in the app.")
+                             f"{t['title_bn']} শুরু হয়েছে! এখনই অ্যাপ খুলে রুম আইডি" + ("" if ludo else " ও পাসওয়ার্ড") + " কপি করে ম্যাচে জয়েন করুন।",
+                             f"{t['title_en']} has started! Open the app now, copy the Room ID" + ("" if ludo else " and password") + " and join the match.")
     elif new_status == "completed" and ludo:
         _notify_participants(tid, "match", "ম্যাচ শেষ", "Match finished",
                              f"{t['title_bn']} শেষ হয়েছে। যিনি প্রথম হয়েছেন তিনি আগামী {PROOF_WINDOW_MINUTES} মিনিটের মধ্যে অ্যাপে জয়ের স্ক্রিনশট জমা দিন, দেরিতে নেওয়া হবে না।",
@@ -641,35 +699,75 @@ def reset_ff_uid(uid: int) -> None:
 
 
 def reminder_sweep() -> int:
-    """Sends the 'room details are out' reminder once per tournament. Called by the bot worker every minute.
-
-    Reads only matches that start within the next REMINDER_MINUTES (a single-field range, no index needed),
-    so 50 Ludo matches a day cost a handful of reads per minute, not one read per upcoming match."""
+    """Called by the bot worker every minute. For every match that starts within the next 30 minutes:
+      * once, 30 minutes before: a reminder for the TEAM (feed + Admin bot): "this match starts at ..., set the Room ID, press Start";
+      * once, 15 minutes (Ludo 5) before: "starting soon" for the joined players (the Room ID itself appears when the team starts the match).
+    One single-field range query, so 50 Ludo matches a day cost a handful of reads a minute."""
     fs = db.get_db()
     now = datetime.now(timezone.utc)
-    soon = now + timedelta(minutes=REMINDER_MINUTES)
-    q = fs.collection(db.TOURNAMENTS).where("starts_at", ">", now).where("starts_at", "<=", soon).limit(200)
+    q = (fs.collection(db.TOURNAMENTS).where("starts_at", ">", now - timedelta(minutes=1))
+         .where("starts_at", "<=", now + timedelta(minutes=STAFF_REMINDER_MINUTES)).limit(200))
     sent = 0
     for s in q.stream():
         t = s.to_dict()
-        if t.get("status") != "upcoming" or t.get("reminder_sent"):
+        if t.get("status") != "upcoming":
             continue
         game = game_of(t)
-        if t["starts_at"] > now + timedelta(minutes=reminder_minutes(game)):
-            continue                                           # Ludo: not yet 5 minutes before the start
-        s.reference.update({"reminder_sent": True})            # mark first: never remind twice
         mins = max(1, int((t["starts_at"] - now).total_seconds() // 60))
-        if game == "ludo":
-            sent += _notify_participants(
-                s.id, "tournament", "রুম আইডি দেখা যাচ্ছে", "Room ID is out",
-                f"{t['title_bn']} আর প্রায় {mins} মিনিট পরে শুরু হবে। অ্যাপ খুলে রুম আইডি দেখে ঢুকে পড়ুন।",
-                f"{t['title_en']} starts in about {mins} minutes. Open the app, copy the Room ID and join.")
-        else:
+        if not t.get("staff_reminded"):
+            s.reference.update({"staff_reminded": True})               # mark first: never remind twice
+            rooms = rooms_for_staff(s.id)
+            todo = [r for r in rooms if r["filled"] > 0 and not r["credentials_set"]]
+            joined = int(t.get("joined_count", 0))
+            if joined == 0:
+                state = "এখনো কেউ জয়েন করেনি।"
+            elif todo:
+                state = f"{joined} জন জয়েন করেছে। ⚠️ রুম আইডি এখনো দেননি।"
+            else:
+                state = f"{joined} জন জয়েন করেছে। রুম আইডি দেওয়া আছে ✔"
+            staff_events.record("match_soon", f"{t['title_bn']} ({s.id}) প্রায় {mins} মিনিট পরে শুরু হবে। {state}",
+                                ref=s.id, page=f"{game}/{s.id}")
+        if not t.get("reminder_sent") and t["starts_at"] <= now + timedelta(minutes=reminder_minutes(game)):
+            s.reference.update({"reminder_sent": True})
             sent += _notify_participants(
                 s.id, "tournament", "ম্যাচ শুরু হতে চলেছে", "Match starting soon",
-                f"{t['title_bn']} আর প্রায় {mins} মিনিট পরে শুরু হবে। অ্যাপ খুলে রুমের তথ্য দেখুন।",
-                f"{t['title_en']} starts in about {mins} minutes. Open the app for the room details.")
+                f"{t['title_bn']} আর প্রায় {mins} মিনিট পরে শুরু হবে। টিম ম্যাচ শুরু করলেই অ্যাপে রুম আইডি" + ("" if game == "ludo" else " ও পাসওয়ার্ড") + " দেখা যাবে। অ্যাপ খুলে প্রস্তুত থাকুন।",
+                f"{t['title_en']} starts in about {mins} minutes. The Room ID" + ("" if game == "ludo" else " and password") + " appear in the app as soon as the team starts the match. Be ready.")
     return sent
+
+
+def delete_tournaments(ids: list[str], force: bool = False) -> dict:
+    """Removes matches for good: the match, its rooms, registrations and name locks. NOTHING else changes:
+    no wallet, ledger, notification or proof record is touched, so no balance goes up or down.
+    A match that is still upcoming/live with joined players is refused unless force=True
+    (those players paid and would get nothing back: cancel and refund first)."""
+    fs = db.get_db()
+    deleted, blocked, missing = [], [], []
+    for tid in list(dict.fromkeys(ids))[:100]:
+        ref = fs.collection(db.TOURNAMENTS).document(tid)
+        snap = ref.get()
+        if not snap.exists:
+            missing.append(tid)
+            continue
+        t = snap.to_dict()
+        regs = _participants_raw(tid)
+        active = [r for r in regs if r["status"] == "registered"]
+        if t["status"] in ("upcoming", "live") and active and int(t.get("entry_cents", 0)) > 0 and not force:
+            blocked.append({"id": tid, "players": len(active)})
+            continue
+        refs = [fs.collection(db.TOURNAMENT_PLAYERS).document(f"{tid}__{r['uid']}") for r in regs]
+        refs += [s_.reference for s_ in fs.collection(db.GAME_ROOMS).where("tournament_id", "==", tid).limit(200).stream()]
+        refs += [s_.reference for s_ in fs.collection(db.MATCHES).where("tournament_id", "==", tid).limit(200).stream()]
+        refs += [fs.collection("ludo_name_locks").document(f"{tid}__{_name_key(r['ff_name'])}") for r in regs if r.get("ff_name") and game_of(t) == "ludo"]
+        refs.append(ref)
+        for i in range(0, len(refs), 400):
+            batch = fs.batch()
+            for r_ in refs[i:i + 400]:
+                batch.delete(r_)
+            batch.commit()
+        deleted.append(tid)
+    _cache.clear()
+    return {"deleted": deleted, "blocked": blocked, "missing": missing}
 
 
 def list_all_for_staff(limit: int = 100) -> list[dict]:
@@ -752,9 +850,13 @@ def update_tournament(tid: str, changes: dict) -> dict:
     ref.update(clean)
     _cache.clear()
     fs = db.get_db()
+    if "player_count" in clean:                                     # nobody has joined yet: room 1 follows the new size
+        room1 = fs.collection(db.GAME_ROOMS).document(f"{tid}-R1")
+        if room1.get().exists:
+            room1.update({"capacity": clean["player_count"]})
     if "starts_at" in clean:
         new_start = clean["starts_at"]
-        ref.update({"reminder_sent": False})
+        ref.update({"reminder_sent": False, "staff_reminded": False})
         for r in fs.collection(db.GAME_ROOMS).where("tournament_id", "==", tid).stream():
             r.reference.update({"reveal_at": reveal_time(new_start, game)})
         for m in fs.collection(db.MATCHES).where("tournament_id", "==", tid).stream():
