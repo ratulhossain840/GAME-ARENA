@@ -455,6 +455,17 @@
       }).catch(function (e) { root.replaceChildren(h("div", { class: "empty", text: GA.errorText(e) })); });
   }
 
+  // Home page showcase: a sideways row of the next matches of one game.
+  GA.homeMatches = function (game) {
+    var wrap = h("div", { class: "home-rail" }, [h("div", { class: "skeleton", style: "flex:1" })]);
+    API.get("/api/v1/tournaments?status=upcoming&game=" + game).then(function (r) {
+      var items = (r.items || []).filter(function (x) { return (x.game_id || "freefire") === game; }).slice(0, 6);
+      if (!items.length) { wrap.classList.add("home-rail--empty"); wrap.replaceChildren(h("div", { class: "item__d", text: t("home.noMatch") })); return; }
+      wrap.replaceChildren.apply(wrap, items.map(function (x) { return card(x, x.joined); }));
+    }).catch(function () { wrap.replaceChildren(); });
+    return wrap;
+  };
+
   GA.register("tournaments", function (root, ctx) {
     clearTimers();
     var a0 = ctx.args[0];
