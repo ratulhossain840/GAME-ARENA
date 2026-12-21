@@ -188,7 +188,19 @@ def telegram_login(body: TelegramLogin):
         "user": public_user(user),
         "balances": wallet.get_balances(tg.id),
         "notice": NOTICE,
+        "channel_url": _channel_url(),
     }
+
+
+def _channel_url() -> str | None:
+    """Public link of the team channel (CHANNEL_URL, or made from CHANNEL_ID=@name). Nothing secret."""
+    import os
+
+    url = os.environ.get("CHANNEL_URL", "").strip()
+    if url.startswith("https://t.me/"):
+        return url
+    cid = settings.channel_id
+    return f"https://t.me/{cid[1:]}" if cid.startswith("@") and len(cid) > 3 else None
 
 
 @router.post("/notice-ack")
