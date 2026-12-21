@@ -89,6 +89,8 @@ async def security_headers(request: Request, call_next):
     response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     if path.startswith("/api"):
         response.headers["Cache-Control"] = "no-store"
+    elif path.endswith((".js", ".css", ".html", ".svg", ".webp")) or path in ("/", "/staff/", "/staff"):
+        response.headers["Cache-Control"] = "no-cache"      # always re-check, so a new deploy shows up at once (304 when unchanged)
     return response
 
 
