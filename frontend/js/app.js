@@ -185,6 +185,7 @@
     API.setToken(r.token);
     state.user = r.user;
     state.balances = r.balances;
+    state.channelUrl = r.channel_url || null;
     state.notice = r.notice;
     return true;
   }
@@ -200,14 +201,14 @@
     { id: "tournaments", icon: "trophy", label: "nav.tournaments" },
     { id: "wallet", icon: "wallet", label: "nav.wallet" },
     { id: "notifications", icon: "bell", label: "nav.notifications" },
-    { id: "more", icon: "more", label: "nav.more" }
+    { id: "profile", icon: "user", label: "nav.profile" }
   ];
   var MORE = [
     { id: "support", icon: "support", label: "nav.support" },
     { id: "referrals", icon: "users", label: "nav.referrals" },
     { id: "profile", icon: "user", label: "nav.profile" }
   ];
-  var TAB_OF = { support: "more", referrals: "more", profile: "more" };
+  var TAB_OF = { support: "home", referrals: "home" };
 
   function route() {
     // Telegram opens the app with "#tgWebAppData=..." in the address: that is not a screen, so show home.
@@ -237,7 +238,7 @@
     var navItems = restricted ? [{ id: "support", icon: "support", label: "nav.support" }] : NAV;
     var nav = h("nav", { class: "nav", "aria-label": "Main" }, navItems.map(function (n) {
       var b = h("button", { class: "nav__item", type: "button", "data-tab": n.id, onclick: function () {
-        if (n.id === "more") { openMore(); } else { go(n.id); }
+        go(n.id);
       } }, [icon(n.icon), h("span", { text: t(n.label) })]);
       if (n.id === "notifications" && state.unread > 0) { b.appendChild(h("span", { class: "dot nav__badge", text: String(Math.min(state.unread, 99)) })); }
       return b;
@@ -246,23 +247,6 @@
       h("b", { text: t(state.user.status === "suspended" ? "ban.titleSuspended" : "ban.title") }),
       h("span", { text: t("ban.body") })]) : null;
     app.replaceChildren.apply(app, [top, banner, main, nav].filter(Boolean));
-  }
-
-  function openMore() {
-    var items = MORE.map(function (m) {
-      return h("button", { class: "sheet-item", type: "button", onclick: function () {
-        document.getElementById("overlay").replaceChildren();
-        go(m.id);
-      } }, [icon(m.icon), h("span", { text: t(m.label) }),
-        null]);
-    });
-    var modal = h("div", { class: "modal", onclick: function (e) { if (e.target === modal) { modal.remove(); } } }, [
-      h("div", { class: "modal__box", role: "dialog", "aria-modal": "true" }, [
-        h("div", { class: "modal__body" }, [h("div", { class: "sheet-list" }, items)]),
-        h("div", { class: "modal__foot" }, [h("button", { class: "btn btn--ghost btn--block", type: "button", text: t("action.close"), onclick: function () { modal.remove(); } })])
-      ])
-    ]);
-    document.getElementById("overlay").replaceChildren(modal);
   }
 
   function markTab(name) {
@@ -293,35 +277,48 @@
     } catch (e) { /* ignore */ }
   }
 
+  I18N.add({
+    bn: { "home.seeAll": "সব দেখুন ›", "home.rail.ff": "🔥 ফ্রি ফায়ার ম্যাচ", "home.rail.ludo": "🎲 লুডু কিং ম্যাচ", "home.noMatch": "এখন কোনো আসন্ন ম্যাচ নেই। শীঘ্রই নতুন ম্যাচ আসবে।",
+      "home.how": "কীভাবে খেলবেন", "home.s1": "ম্যাচ বেছে জয়েন করুন", "home.s2": "টিম শুরু করলে রুম আইডি পান", "home.s3": "গেমে ঢুকে খেলুন", "home.s4": "প্রমাণ দিন, পুরস্কার জিতুন",
+      "home.ref": "বন্ধুকে আমন্ত্রণ করুন", "home.ref.d": "রেফার করে পুরস্কার পান", "home.sup": "সাপোর্ট", "home.sup.d": "কোনো সমস্যা হলে আমাদের জানান" },
+    en: { "home.seeAll": "See all ›", "home.rail.ff": "🔥 Free Fire matches", "home.rail.ludo": "🎲 Ludo King matches", "home.noMatch": "No upcoming match right now. New matches are coming soon.",
+      "home.how": "How to play", "home.s1": "Pick a match and join", "home.s2": "Get the Room ID when the team starts", "home.s3": "Open the game and play", "home.s4": "Send proof, win the prize",
+      "home.ref": "Invite a friend", "home.ref.d": "Refer and earn a reward", "home.sup": "Support", "home.sup.d": "Tell us if something is wrong" }
+  });
+
   // ───────────── home ─────────────
   function homeView(root) {
     var bal = (state.balances && state.balances.balance) || 0;
     var balV = h("div", { class: "wallet-card__usd", text: usd(bal) });
     var balB = h("div", { class: "wallet-card__bdt", text: "≈ " + bdt(bal) });
     var unreadText = h("span", { id: "homeUnread", text: state.unread > 0 ? t("home.unread", { n: I18N.num(state.unread) }) : t("home.noUnread") });
+    function rail(game, titleKey) {
+      return h("div", { class: "section" }, [
+        h("div", { class: "section__head" }, [h("div", { class: "section__title", text: t(titleKey) }),
+          h("button", { class: "chip", type: "button", text: t("home.seeAll"), onclick: function () { go("tournaments/" + game); } })]),
+        window.GA && GA.homeMatches ? GA.homeMatches(game) : null]);
+    }
+    var steps = [t("home.s1"), t("home.s2"), t("home.s3"), t("home.s4")].map(function (s, i) {
+      return h("div", { class: "how__step" }, [h("span", { class: "how__n", text: I18N.num(i + 1) }), h("span", { text: s })]);
+    });
     root.replaceChildren(
       h("div", { class: "profile-head" }, [avatar(state.user), h("div", {}, [h("b", { text: t("home.hello", { name: state.user ? state.user.first_name || "Player" : "" }) }),
         h("span", { text: (state.user && state.user.player_id) ? state.user.player_id : "" })])]),
-      h("div", { class: "card wallet-card" }, [
-        h("div", { class: "bal__l", text: t("home.balance") }), balV, balB,
-        h("div", { class: "row" }, [
-          h("button", { class: "btn", type: "button", text: t("home.deposit"), onclick: function () { go("wallet/deposit"); } }),
-          h("button", { class: "btn btn--ghost", type: "button", text: t("home.withdraw"), onclick: function () { go("wallet/withdraw"); } })
-        ])
-      ]),
-      h("div", { class: "section" }, [
-        h("div", { class: "section__title", text: t("home.play") }),
-        h("button", { class: "game", type: "button", onclick: function () { go("tournaments/freefire"); } }, [
-          h("div", { class: "game__icon" }, [icon("trophy")]),
-          h("div", {}, [h("div", { class: "game__t", text: t("home.game.ff") }), h("div", { class: "game__d", text: t("home.game.ff.d") })])
-        ]),
-        h("button", { class: "game", type: "button", onclick: function () { go("tournaments/ludo"); } }, [
-          h("div", { class: "game__icon" }, [icon("dice")]),
-          h("div", {}, [h("div", { class: "game__t", text: t("home.game.ludo") }), h("div", { class: "game__d", text: t("home.game.ludo.d") })])
-        ])
-      ]),
+      h("button", { class: "card wallet-card wallet-card--tap", type: "button", style: "width:100%;color:inherit", onclick: function () { go("wallet"); } }, [
+        h("div", { class: "bal__l", text: t("home.balance") }), balV, balB]),
       h("div", { class: "section" }, [h("button", { class: "card notice-line", type: "button", style: "width:100%;color:inherit;text-align:left", onclick: function () { go("notifications"); } },
-        [icon("bell"), unreadText])])
+        [icon("bell"), unreadText])]),
+      h("div", { class: "card how" }, [h("div", { class: "item__t", text: t("home.how") }), h("div", { class: "how__steps" }, steps)]),
+      rail("freefire", "home.rail.ff"),
+      rail("ludo", "home.rail.ludo"),
+      h("div", { class: "section" }, [
+        h("button", { class: "game", type: "button", onclick: function () { go("referrals"); } }, [
+          h("div", { class: "game__icon" }, [icon("users")]),
+          h("div", {}, [h("div", { class: "game__t", text: t("home.ref") }), h("div", { class: "game__d", text: t("home.ref.d") })])]),
+        h("button", { class: "game", type: "button", onclick: function () { go("support"); } }, [
+          h("div", { class: "game__icon" }, [icon("support")]),
+          h("div", {}, [h("div", { class: "game__t", text: t("home.sup") }), h("div", { class: "game__d", text: t("home.sup.d") })])])
+      ])
     );
     API.get("/api/v1/wallet").then(function (w) {
       state.balances = w.balances;
