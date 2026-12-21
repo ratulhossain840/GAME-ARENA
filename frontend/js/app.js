@@ -230,9 +230,10 @@
       renderShell();
       render();
     } });
+    var restricted0 = !!(state.user && state.user.restricted);
     var top = h("header", { class: "top" }, [
       h("div", { class: "top__title" }, [h("img", { class: "top__logo", src: "/img/logo-192.png", width: "32", height: "32", alt: "" }), h("span", { text: t("app.name") })]),
-      h("div", { class: "top__right" }, [langBtn])
+      h("div", { class: "top__right" }, [langBtn, restricted0 ? null : h("button", { class: "bell", id: "topBell", type: "button", "aria-label": t("nav.notifications"), onclick: function () { go("notifications"); } }, [icon("bell")])])
     ]);
     var restricted = !!(state.user && state.user.restricted);
     var navItems = restricted ? [{ id: "support", icon: "support", label: "nav.support" }] : NAV;
@@ -260,6 +261,21 @@
     root.replaceChildren(h("div", { class: "empty" }, [h("h2", { text: t("soon.title") }), h("p", { text: t("soon.body") })]));
   }
 
+  // Red number on the bell in the header (and on the bottom tab) = how many unread notifications.
+  function paintBell() {
+    var n = state.unread || 0, txt = n > 99 ? "99+" : String(n);
+    var bell = document.getElementById("topBell");
+    if (bell) {
+      var old = bell.querySelector(".bell__n"); if (old) { old.remove(); }
+      if (n > 0) { bell.appendChild(h("span", { class: "bell__n", text: I18N.num(txt) })); }
+    }
+    var tab = document.querySelector('.nav [data-tab="notifications"]');
+    if (tab) {
+      var o2 = tab.querySelector(".nav__badge"); if (o2) { o2.remove(); }
+      if (n > 0) { tab.appendChild(h("span", { class: "dot nav__badge", text: txt })); }
+    }
+  }
+
   function render() {
     var r = route();
     var root = document.getElementById("view");
@@ -267,6 +283,7 @@
     if (current && typeof current.destroy === "function") { try { current.destroy(); } catch (e) { /* ignore */ } }
     current = null;
     markTab(r.name);
+    paintBell();
     var view = views[r.name];
     root.replaceChildren();
     if (!view) { soon(root); }
@@ -279,46 +296,53 @@
 
   I18N.add({
     bn: { "home.seeAll": "সব দেখুন ›", "home.rail.ff": "🔥 ফ্রি ফায়ার ম্যাচ", "home.rail.ludo": "🎲 লুডু কিং ম্যাচ", "home.noMatch": "এখন কোনো আসন্ন ম্যাচ নেই। শীঘ্রই নতুন ম্যাচ আসবে।",
-      "home.how": "কীভাবে খেলবেন", "home.s1": "ম্যাচ বেছে জয়েন করুন", "home.s2": "টিম শুরু করলে রুম আইডি পান", "home.s3": "গেমে ঢুকে খেলুন", "home.s4": "প্রমাণ দিন, পুরস্কার জিতুন",
+      "home.how": "কীভাবে খেলবেন", "home.howTap": "প্রতিটি ধাপে চাপ দিলে বিস্তারিত দেখতে পাবেন।",
+      "home.s1": "ম্যাচ বেছে জয়েন করুন", "home.s2": "টিম শুরু করলে রুম আইডি পান", "home.s3": "গেমে ঢুকে খেলুন", "home.s4": "প্রমাণ দিন, পুরস্কার জিতুন",
+      "home.d1": "১) নিচের \"টুর্নামেন্ট\" ট্যাব থেকে ফ্রি ফায়ার বা লুডু কিং বেছে একটি ম্যাচ খুলুন।\n২) আগে ওয়ালেট ট্যাবে ডিপোজিট করে ব্যালেন্সে টাকা রাখুন। জয়েনের ফি ব্যালেন্স থেকে কাটা হয়।\n৩) \"জয়েন নাউ\" চাপুন। ফ্রি ফায়ারে আপনার গেম UID দুইবার ও গেমের নাম দিন। লুডুতে লুডু কিং-এর প্রোফাইল নাম দিন।\n৪) নিয়ম পড়ে টিক দিয়ে নিশ্চিত করুন। ফ্রি টুর্নামেন্টে (যেমন শুক্রবারের ফ্রি ম্যাচ) জয়েন করতে আগে অন্তত একবার টাকা দিয়ে কোনো ম্যাচে জয়েন করা থাকতে হবে।",
+      "home.d2": "ম্যাচ শুরুর আগে রুম আইডি দেখা যায় না। টিম ম্যাচ শুরু করলেই আপনি একটি নোটিফিকেশন পাবেন এবং ম্যাচের পেজে রুম আইডি দেখা যাবে। ফ্রি ফায়ারে রুম আইডির সাথে পাসওয়ার্ডও পাবেন, লুডুতে শুধু রুম আইডি। \"কপি\" বাটন চেপে কপি করে নিন। সময়মতো অ্যাপটি খুলে রাখুন।",
+      "home.d3": "গেম খুলে রুম আইডি (ও পাসওয়ার্ড) দিয়ে রুমে ঢুকুন। জয়েনের সময় যে নাম বা UID দিয়েছেন ঠিক সেটাই গেমে ব্যবহার করুন, নাহলে প্রমাণ গ্রহণ হবে না। ফ্রি ফায়ারে কিল ও বুইয়ার জন্য পুরস্কার, লুডুতে প্রথম হলে পুরস্কার। হ্যাক, চিট বা অন্যের হয়ে খেলা নিষিদ্ধ।",
+      "home.d4": "ম্যাচ শেষ হলে টিম \"ম্যাচ শেষ\" করবে এবং আপনি নোটিফিকেশন পাবেন। এরপর ২০ মিনিটের মধ্যে ম্যাচের পেজ থেকে প্রমাণের স্ক্রিনশট জমা দিন: ফ্রি ফায়ারে কিল সংখ্যা বা বুইয়া, লুডুতে বিজয়ীর স্ক্রিন। টিম যাচাই করে পুরস্কার আপনার ব্যালেন্সে দেবে। ২০ মিনিট পার হলে প্রমাণ নেওয়া হবে না।",
       "home.ref": "বন্ধুকে আমন্ত্রণ করুন", "home.ref.d": "রেফার করে পুরস্কার পান", "home.sup": "সাপোর্ট", "home.sup.d": "কোনো সমস্যা হলে আমাদের জানান" },
     en: { "home.seeAll": "See all ›", "home.rail.ff": "🔥 Free Fire matches", "home.rail.ludo": "🎲 Ludo King matches", "home.noMatch": "No upcoming match right now. New matches are coming soon.",
-      "home.how": "How to play", "home.s1": "Pick a match and join", "home.s2": "Get the Room ID when the team starts", "home.s3": "Open the game and play", "home.s4": "Send proof, win the prize",
+      "home.how": "How to play", "home.howTap": "Tap a step to see the details.",
+      "home.s1": "Pick a match and join", "home.s2": "Get the Room ID when the team starts", "home.s3": "Open the game and play", "home.s4": "Send proof, win the prize",
+      "home.d1": "1) In the Tournaments tab pick Free Fire or Ludo King and open a match.\n2) Deposit in the Wallet tab first so you have a balance. The entry fee is taken from it.\n3) Press Join. For Free Fire enter your game UID twice and your in-game name. For Ludo enter your Ludo King profile name.\n4) Read the rules and tick to confirm. For a free tournament (like the Friday free match) you must have joined at least one paid match before.",
+      "home.d2": "The Room ID is hidden before the match. When the team starts the match you get a notification and the Room ID shows on the match page. Free Fire also gives a password, Ludo only a Room ID. Press Copy. Keep the app handy.",
+      "home.d3": "Open the game and enter the room with the Room ID (and password). Use exactly the name or UID you gave when joining, or your proof will not be accepted. Free Fire pays for kills and Booyah, Ludo pays the first place. Hacks, cheats and playing for someone else are banned.",
+      "home.d4": "When the match ends the team finishes it and you get a notification. Within 20 minutes send your proof screenshot from the match page: kills or Booyah in Free Fire, the winner screen in Ludo. The team checks it and adds the prize to your balance. After 20 minutes proof is not accepted.",
       "home.ref": "Invite a friend", "home.ref.d": "Refer and earn a reward", "home.sup": "Support", "home.sup.d": "Tell us if something is wrong" }
   });
 
   // ───────────── home ─────────────
   function homeView(root) {
     var bal = (state.balances && state.balances.balance) || 0;
-    var balV = h("div", { class: "wallet-card__usd", text: usd(bal) });
-    var balB = h("div", { class: "wallet-card__bdt", text: "≈ " + bdt(bal) });
-    var unreadText = h("span", { id: "homeUnread", text: state.unread > 0 ? t("home.unread", { n: I18N.num(state.unread) }) : t("home.noUnread") });
+    var balV = h("div", { class: "mini-bal__usd", text: usd(bal) });
+    var balB = h("div", { class: "mini-bal__bdt", text: "≈ " + bdt(bal) });
     function rail(game, titleKey) {
       return h("div", { class: "section" }, [
         h("div", { class: "section__head" }, [h("div", { class: "section__title", text: t(titleKey) }),
           h("button", { class: "chip", type: "button", text: t("home.seeAll"), onclick: function () { go("tournaments/" + game); } })]),
         window.GA && GA.homeMatches ? GA.homeMatches(game) : null]);
     }
-    var steps = [t("home.s1"), t("home.s2"), t("home.s3"), t("home.s4")].map(function (s, i) {
-      return h("div", { class: "how__step" }, [h("span", { class: "how__n", text: I18N.num(i + 1) }), h("span", { text: s })]);
+    function tile(ic, titleKey, descKey, to) {
+      return h("button", { class: "tile", type: "button", onclick: function () { go(to); } }, [
+        h("div", { class: "game__icon" }, [icon(ic)]), h("div", { class: "tile__t", text: t(titleKey) }), h("div", { class: "tile__d", text: t(descKey) })]);
+    }
+    var how = [1, 2, 3, 4].map(function (i) {
+      return h("details", { class: "how__item" }, [
+        h("summary", {}, [h("span", { class: "how__n", text: I18N.num(i) }), h("span", { class: "how__h", text: t("home.s" + i) })]),
+        h("div", { class: "how__d", text: t("home.d" + i) })]);
     });
     root.replaceChildren(
-      h("div", { class: "profile-head" }, [avatar(state.user), h("div", {}, [h("b", { text: t("home.hello", { name: state.user ? state.user.first_name || "Player" : "" }) }),
-        h("span", { text: (state.user && state.user.player_id) ? state.user.player_id : "" })])]),
-      h("button", { class: "card wallet-card wallet-card--tap", type: "button", style: "width:100%;color:inherit", onclick: function () { go("wallet"); } }, [
-        h("div", { class: "bal__l", text: t("home.balance") }), balV, balB]),
-      h("div", { class: "section" }, [h("button", { class: "card notice-line", type: "button", style: "width:100%;color:inherit;text-align:left", onclick: function () { go("notifications"); } },
-        [icon("bell"), unreadText])]),
-      h("div", { class: "card how" }, [h("div", { class: "item__t", text: t("home.how") }), h("div", { class: "how__steps" }, steps)]),
+      h("div", { class: "home-head" }, [
+        h("div", { class: "profile-head", style: "margin:0" }, [avatar(state.user), h("div", {}, [h("b", { text: t("home.hello", { name: state.user ? state.user.first_name || "Player" : "" }) }),
+          h("span", { text: (state.user && state.user.player_id) ? state.user.player_id : "" })])]),
+        h("button", { class: "mini-bal", type: "button", onclick: function () { go("wallet"); }, "aria-label": t("home.balance") }, [balV, balB])]),
+      h("div", { class: "tile-row" }, [tile("users", "home.ref", "home.ref.d", "referrals"), tile("support", "home.sup", "home.sup.d", "support")]),
       rail("freefire", "home.rail.ff"),
       rail("ludo", "home.rail.ludo"),
-      h("div", { class: "section" }, [
-        h("button", { class: "game", type: "button", onclick: function () { go("referrals"); } }, [
-          h("div", { class: "game__icon" }, [icon("users")]),
-          h("div", {}, [h("div", { class: "game__t", text: t("home.ref") }), h("div", { class: "game__d", text: t("home.ref.d") })])]),
-        h("button", { class: "game", type: "button", onclick: function () { go("support"); } }, [
-          h("div", { class: "game__icon" }, [icon("support")]),
-          h("div", {}, [h("div", { class: "game__t", text: t("home.sup") }), h("div", { class: "game__d", text: t("home.sup.d") })])])
-      ])
+      h("div", { class: "card how" }, [h("div", { class: "item__t", text: t("home.how") }), h("div", { class: "how__list" }, how),
+        h("div", { class: "field__hint", text: t("home.howTap") })])
     );
     API.get("/api/v1/wallet").then(function (w) {
       state.balances = w.balances;
@@ -334,18 +358,7 @@
     try {
       var r = await API.get("/api/v1/notifications/unread-count");
       var n = Number(r.count !== undefined ? r.count : r.unread) || 0;
-      if (n !== state.unread) {
-        state.unread = n;
-        var hu = document.getElementById("homeUnread");
-        if (hu) { hu.textContent = n > 0 ? t("home.unread", { n: I18N.num(n) }) : t("home.noUnread"); }
-        var nav = document.querySelector(".nav");
-        if (nav) {
-          var more = nav.querySelector('[data-tab="notifications"]');
-          var old = more && more.querySelector(".nav__badge");
-          if (old) { old.remove(); }
-          if (more && n > 0) { more.appendChild(h("span", { class: "dot nav__badge", text: String(Math.min(n, 99)) })); }
-        }
-      }
+      if (n !== state.unread) { state.unread = n; paintBell(); }
     } catch (e) { /* a missed poll is harmless */ }
   }
   function startPolling() {
