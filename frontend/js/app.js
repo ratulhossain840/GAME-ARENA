@@ -233,7 +233,8 @@
     var restricted0 = !!(state.user && state.user.restricted);
     var top = h("header", { class: "top" }, [
       h("div", { class: "top__title" }, [h("img", { class: "top__logo", src: "/img/logo-192.png", width: "32", height: "32", alt: "" }), h("span", { text: t("app.name") })]),
-      h("div", { class: "top__right" }, [langBtn, restricted0 ? null : h("button", { class: "bell", id: "topBell", type: "button", "aria-label": t("nav.notifications"), onclick: function () { go("notifications"); } }, [icon("bell")])])
+      h("div", { class: "top__right" }, [restricted0 ? null : h("button", { class: "top-bal", id: "topBal", type: "button", "aria-label": t("home.balance"), onclick: function () { go("wallet"); } }, [
+        h("span", { class: "top-bal__usd", id: "topBalUsd" }), h("span", { class: "top-bal__bdt", id: "topBalBdt" })]), restricted0 ? null : h("button", { class: "bell", id: "topBell", type: "button", "aria-label": t("nav.notifications"), onclick: function () { go("notifications"); } }, [icon("bell")])])
     ]);
     var restricted = !!(state.user && state.user.restricted);
     var navItems = restricted ? [{ id: "support", icon: "support", label: "nav.support" }] : NAV;
@@ -276,6 +277,14 @@
     }
   }
 
+  // Balance card in the header (right side), same on every page.
+  function paintBal() {
+    var u = document.getElementById("topBalUsd"), b = document.getElementById("topBalBdt");
+    var bal = (state.balances && state.balances.balance) || 0;
+    if (u) { u.textContent = usd(bal); }
+    if (b) { b.textContent = "≈ " + bdt(bal); }
+  }
+
   function render() {
     var r = route();
     var root = document.getElementById("view");
@@ -283,7 +292,7 @@
     if (current && typeof current.destroy === "function") { try { current.destroy(); } catch (e) { /* ignore */ } }
     current = null;
     markTab(r.name);
-    paintBell();
+    paintBell(); paintBal();
     var view = views[r.name];
     root.replaceChildren();
     if (!view) { soon(root); }
@@ -315,9 +324,6 @@
 
   // ───────────── home ─────────────
   function homeView(root) {
-    var bal = (state.balances && state.balances.balance) || 0;
-    var balV = h("div", { class: "mini-bal__usd", text: usd(bal) });
-    var balB = h("div", { class: "mini-bal__bdt", text: "≈ " + bdt(bal) });
     function rail(game, titleKey) {
       return h("div", { class: "section" }, [
         h("div", { class: "section__head" }, [h("div", { class: "section__title", text: t(titleKey) }),
@@ -326,7 +332,7 @@
     }
     function tile(ic, titleKey, descKey, to) {
       return h("button", { class: "tile", type: "button", onclick: function () { go(to); } }, [
-        h("div", { class: "game__icon" }, [icon(ic)]), h("div", { class: "tile__t", text: t(titleKey) }), h("div", { class: "tile__d", text: t(descKey) })]);
+        h("div", { class: "tile__ic" }, [icon(ic)]), h("div", { class: "tile__txt" }, [h("div", { class: "tile__t", text: t(titleKey) }), h("div", { class: "tile__d", text: t(descKey) })])]);
     }
     var how = [1, 2, 3, 4].map(function (i) {
       return h("details", { class: "how__item" }, [
@@ -336,8 +342,7 @@
     root.replaceChildren(
       h("div", { class: "home-head" }, [
         h("div", { class: "profile-head", style: "margin:0" }, [avatar(state.user), h("div", {}, [h("b", { text: t("home.hello", { name: state.user ? state.user.first_name || "Player" : "" }) }),
-          h("span", { text: (state.user && state.user.player_id) ? state.user.player_id : "" })])]),
-        h("button", { class: "mini-bal", type: "button", onclick: function () { go("wallet"); }, "aria-label": t("home.balance") }, [balV, balB])]),
+          h("span", { text: (state.user && state.user.player_id) ? state.user.player_id : "" })])])]),
       h("div", { class: "tile-row" }, [tile("users", "home.ref", "home.ref.d", "referrals"), tile("support", "home.sup", "home.sup.d", "support")]),
       rail("freefire", "home.rail.ff"),
       rail("ludo", "home.rail.ludo"),
@@ -346,8 +351,7 @@
     );
     API.get("/api/v1/wallet").then(function (w) {
       state.balances = w.balances;
-      balV.textContent = usd(w.balances.balance || 0);
-      balB.textContent = "≈ " + bdt(w.balances.balance || 0);
+      paintBal();
     }).catch(function () { /* the login value is still shown */ });
   }
 
